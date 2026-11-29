@@ -19,6 +19,14 @@ from fastapi.testclient import TestClient
 from agent.models import ComplianceResult, EvidencePassage
 from api import app
 
+
+@pytest.fixture(autouse=True)
+def _decisive_rules(monkeypatch):
+    """These tests exercise API/pipeline plumbing using a rule verdict as
+    input, so they run with the legacy decisive rules. Rule correctness
+    and the advisory default are tested in test_deterministic_rules.py."""
+    monkeypatch.setenv("CFR_DETERMINISTIC_MODE", "decisive")
+
 client = TestClient(app)
 
 # A clause-CFR pair where deterministic rules stay inconclusive (topic

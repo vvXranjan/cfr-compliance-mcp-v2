@@ -66,7 +66,7 @@ class TestLiveLLMEvaluation:
     """Tests that evaluate actual compliance using the configured live model."""
 
     def test_live_llm_inference_success(self) -> None:
-        """Verify that a real inference call to the LLM endpoint returns HTTP 200 and valid ComplianceResult."""
+        """A real call to the LLM endpoint returns HTTP 200 and a valid ComplianceResult."""
         global LLM_SUCCESSFUL, LLM_LATENCIES
 
         agent = _build_agent()

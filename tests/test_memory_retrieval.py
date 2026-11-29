@@ -33,6 +33,14 @@ from agent.mcp_search import CfrMatch
 from agent.memory import ComplianceMemory, format_historical_context
 from agent.models import Clause, ComplianceResult, EvidencePassage, ReviewAudit
 
+
+@pytest.fixture(autouse=True)
+def _decisive_rules(monkeypatch):
+    """These tests exercise API/pipeline plumbing using a rule verdict as
+    input, so they run with the legacy decisive rules. Rule correctness
+    and the advisory default are tested in test_deterministic_rules.py."""
+    monkeypatch.setenv("CFR_DETERMINISTIC_MODE", "decisive")
+
 CITATION = "40 CFR 261.10"
 EFFECTIVE_VERSION = "2026-08-01"
 DATE = "2026-08-01"

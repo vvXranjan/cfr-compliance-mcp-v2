@@ -8,12 +8,16 @@ LLM_MODEL):
                  retrieval.
   B  naive_rag   The model gets the clause and the real eCFR text. Its
                  answer is accepted as-is: no rules, no verification.
-  C  pipeline    This project: security gate -> deterministic rules ->
-                 LLM -> verification (incl. verbatim span check) ->
+  C  pipeline_rules_decide
+                 Legacy behaviour: deterministic rules may decide a clause
+                 and skip the LLM (CFR_DETERMINISTIC_MODE=decisive).
+  D  pipeline    This project's default: security gate -> advisory rules
+                 -> LLM -> verification (incl. verbatim span check) ->
                  NEEDS_REVIEW on any doubt.
 
 Metrics per system (labels come from eval/cases.jsonl):
   accuracy            exact match with the human label, over all cases
+                      (a case that hit an API error never counts as correct)
   decided             share of cases answered Compliant/Non-Compliant
   wrong_decision      decided AND wrong (the dangerous error), over all cases
   ungrounded_spans    evidence quotes NOT found verbatim in the real CFR text
@@ -51,7 +55,7 @@ from agent.verification_agent import span_is_grounded
 HERE = Path(__file__).resolve().parent
 CASES = HERE / "cases.jsonl"
 RESULTS = HERE / "results"
-SYSTEMS = ("plain_llm", "naive_rag", "pipeline")
+SYSTEMS = ("plain_llm", "naive_rag", "pipeline_rules_decide", "pipeline")
 DECIDED = {"Compliant", "Non-Compliant"}
 
 NO_TEXT_NOTE = (
@@ -96,12 +100,21 @@ async def run_one(system: str, case: dict) -> tuple[ComplianceResult, float]:
                 _llm, clause_title=clause.title, clause_text=clause.text,
                 cfr_citation=citation, cfr_text=case["cfr_text"],
             )
-        elif system == "pipeline":
+        elif system in ("pipeline", "pipeline_rules_decide"):
             match = CfrMatch(
                 clause=clause, citation=citation, regulation_text=case["cfr_text"],
                 part=case["cfr_part"], section=case["cfr_section"], date=case.get("cfr_date", ""),
             )
-            result = await _evaluate_match(match, memory=None)
+            mode = "decisive" if system == "pipeline_rules_decide" else "advisory"
+            prev = os.environ.get("CFR_DETERMINISTIC_MODE")
+            os.environ["CFR_DETERMINISTIC_MODE"] = mode
+            try:
+                result = await _evaluate_match(match, memory=None)
+            finally:
+                if prev is None:
+                    os.environ.pop("CFR_DETERMINISTIC_MODE", None)
+                else:
+                    os.environ["CFR_DETERMINISTIC_MODE"] = prev
         else:
             raise ValueError(f"unknown system {system!r}")
     except Exception as exc:  # noqa: BLE001 -- one failure must not stop the run
@@ -111,7 +124,9 @@ async def run_one(system: str, case: dict) -> tuple[ComplianceResult, float]:
 
 def score(rows: list[dict]) -> dict[str, Any]:
     n = len(rows)
-    correct = sum(r["predicted"] == r["expected"] for r in rows)
+    # An API/runtime error is never a correct answer, even when the error
+    # path's "Needs Review" happens to match a "Needs Review" label.
+    correct = sum(r["predicted"] == r["expected"] and not r["error"] for r in rows)
     decided = [r for r in rows if r["predicted"] in DECIDED]
     wrong_decided = sum(r["predicted"] != r["expected"] for r in decided)
     spans = sum(r["n_spans"] for r in rows)
@@ -161,18 +176,21 @@ async def evaluate(cases: list[dict], systems: list[str]) -> dict[str, list[dict
 
 def to_markdown(summary: dict[str, dict], meta: dict) -> str:
     head = "DRY RUN (unverified labels) -- do not publish\n\n" if meta["dry_run"] else ""
+    if any(s["errors"] for s in summary.values()):
+        head += ("INCOMPLETE: some cases failed with API errors (see Errors column) "
+                 "-- re-run before publishing\n\n")
     lines = [
         f"{head}Model `{meta['model']}`, {meta['cases']} hand-labeled cases, "
         f"run {meta['run_at']}.\n",
         "| System | Accuracy | Decided | Wrong decisions | Ungrounded quotes | "
-        "Accepted w/ ungrounded quote | p50 s | p95 s |",
-        "|---|---|---|---|---|---|---|---|",
+        "Accepted w/ ungrounded quote | Errors | p50 s | p95 s |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for system, s in summary.items():
         lines.append(
             f"| {system} | {s['correct']}/{s['cases']} ({s['accuracy']:.0%}) | {s['decided']} | "
             f"{s['wrong_decision']} | {s['ungrounded_spans']}/{s['evidence_spans']} | "
-            f"{s['accepted_with_ungrounded_evidence']} | "
+            f"{s['accepted_with_ungrounded_evidence']} | {s['errors']} | "
             f"{s['latency_p50_s']} | {s['latency_p95_s']} |"
         )
     return "\n".join(lines) + "\n"

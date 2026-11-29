@@ -315,6 +315,7 @@ async def test_version_payload_used_by_verifier(monkeypatch) -> None:
 
 @pytest.mark.asyncio
 async def test_deterministic_decision_verified(monkeypatch) -> None:
+    monkeypatch.setenv("CFR_DETERMINISTIC_MODE", "decisive")
     clause = Clause(title="40", text="Contractor must manage hazardous waste per 257.3")
     match = CfrMatch(
         clause=clause,

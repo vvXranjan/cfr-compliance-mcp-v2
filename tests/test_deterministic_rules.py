@@ -150,7 +150,8 @@ Generators must ensure proper disposal of hazardous waste.
         assert result.status == "Needs Review"
         assert result.confidence == 0.0
 
-    def test_unrelated_clause_non_compliant(self) -> None:
+    def test_unrelated_clause_non_compliant(self, monkeypatch) -> None:
+        monkeypatch.setenv("CFR_DETERMINISTIC_MODE", "decisive")
         c = Clause(title="Environmental", text="Contractor shall provide fresh drinking water to employees")  # noqa: E501
         cfr_text = """
 Solid waste disposal facilities and practices must comply with environmental protection criteria.
@@ -209,3 +210,29 @@ class TestEvidencePassage:
         assert d["citation"] == "40 CFR 257.3"
         # Frozen model - should not be modifiable
         # ev.title = 41  # Should raise error due to frozen=True
+
+class TestAdvisoryDefault:
+    """By default rules never decide: every clause goes to the LLM and
+    verification. The labeled eval showed the decisive rules wrong on
+    23 of 35 clauses (rule 3 keys off whether a section number is cited)."""
+
+    def test_default_mode_never_decides(self, monkeypatch) -> None:
+        monkeypatch.delenv("CFR_DETERMINISTIC_MODE", raising=False)
+        c = Clause(title="Records", text="Records shall be retained for three years.")
+        cfr = "§ 200.334 Financial records must be retained for a period of three years."
+        result = evaluate_deterministic(c, cfr, 2, "200", "200.334")
+        assert result.status == "Needs Review"
+        assert "advisory" in result.reason
+        assert "rule_3 suggests Non-Compliant" in result.reason
+
+    def test_citing_section_number_is_not_proof_of_compliance(self, monkeypatch) -> None:
+        monkeypatch.delenv("CFR_DETERMINISTIC_MODE", raising=False)
+        c = Clause(title="Records", text="Per 200.334, records are destroyed at closeout.")
+        cfr = "§ 200.334 Financial records must be retained for a period of three years."
+        assert evaluate_deterministic(c, cfr, 2, "200", "200.334").status == "Needs Review"
+
+    def test_unknown_mode_falls_back_to_advisory(self, monkeypatch) -> None:
+        monkeypatch.setenv("CFR_DETERMINISTIC_MODE", "yolo")
+        c = Clause(title="Records", text="Records shall be retained for three years.")
+        cfr = "§ 200.334 Financial records must be retained for a period of three years."
+        assert evaluate_deterministic(c, cfr, 2, "200", "200.334").status == "Needs Review"

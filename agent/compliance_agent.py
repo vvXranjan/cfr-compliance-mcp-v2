@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from typing import Any
 
 import httpx
@@ -216,18 +217,7 @@ class ComplianceAgent:
             payload["reasoning_effort"] = effort
         timeout_s = _llm_timeout_s()
 
-        try:
-            with httpx.Client(timeout=timeout_s) as client:
-                resp = client.post(url, headers=headers, json=payload, timeout=timeout_s)
-                if resp.status_code != 200:
-                    raise RuntimeError(
-                        f"LLM API returned status {resp.status_code}: {resp.text[:200]}"
-                    )
-                data = resp.json()
-        except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
-            raise RuntimeError(
-                f"LLM API request failed: {exc}"
-            ) from exc
+        data = _post_with_retries(url, headers, payload, timeout_s)
 
         try:
             choices = data.get("choices") or []
@@ -414,6 +404,43 @@ def _llm_api_key() -> str | None:
 def _llm_base_url() -> str:
     """Return the LLM endpoint base URL (default: OpenAI /v1 endpoint)."""
     return os.getenv("LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+
+
+_RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+
+
+def _post_with_retries(
+    url: str, headers: dict[str, str], payload: dict[str, Any], timeout_s: float
+) -> dict[str, Any]:
+    """POST to the LLM endpoint, retrying overload/rate-limit errors and
+    timeouts with exponential backoff (LLM_MAX_RETRIES, default 3)."""
+    try:
+        retries = max(0, int(os.getenv("LLM_MAX_RETRIES", "3")))
+    except ValueError:
+        retries = 3
+    last: Exception | None = None
+    for attempt in range(retries + 1):
+        if attempt:
+            time.sleep(min(30.0, 2.0 ** attempt))
+        try:
+            with httpx.Client(timeout=timeout_s) as client:
+                resp = client.post(url, headers=headers, json=payload, timeout=timeout_s)
+        except httpx.TimeoutException as exc:
+            last = RuntimeError(f"LLM API request failed: {exc}")
+            continue
+        except httpx.HTTPError as exc:
+            raise RuntimeError(f"LLM API request failed: {exc}") from exc
+        if resp.status_code in _RETRYABLE_STATUS:
+            last = RuntimeError(f"LLM API returned status {resp.status_code}: {resp.text[:200]}")
+            continue
+        if resp.status_code != 200:
+            raise RuntimeError(f"LLM API returned status {resp.status_code}: {resp.text[:200]}")
+        try:
+            return resp.json()
+        except ValueError as exc:
+            raise RuntimeError(f"LLM API request failed: {exc}") from exc
+    assert last is not None
+    raise last
 
 
 def _llm_timeout_s() -> float:

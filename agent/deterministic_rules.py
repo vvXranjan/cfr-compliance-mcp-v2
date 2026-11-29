@@ -19,6 +19,7 @@ Rule philosophy:
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from agent.models import Clause, ComplianceResult, EvidencePassage
@@ -305,6 +306,36 @@ def rule_3_specific_requirement(clause: Clause, cfr_text: str, title: int,
     }
 
 
+def _deterministic_mode() -> str:
+    """Return how rule verdicts are used: "advisory" (default) or "decisive".
+
+    advisory -- rules never decide. Their signals are recorded in the
+                reason and every clause goes on to the LLM + verification.
+    decisive -- legacy behaviour: the first rule with a verdict decides
+                the clause and the LLM is skipped.
+
+    Why advisory is the default: the labeled evaluation (eval/) showed the
+    rules deciding 35/35 clauses, 23 of them wrongly. Rule 3 keys off
+    whether the clause *cites the section number*, and rule 2 off any
+    "shall" when the regulation contains a prohibition -- neither can
+    establish compliance. They remain useful as review signals.
+    """
+    mode = os.getenv("CFR_DETERMINISTIC_MODE", "advisory").strip().lower()
+    return mode if mode in ("advisory", "decisive") else "advisory"
+
+
+def _as_result(clause: Clause, rule: dict[str, Any]) -> ComplianceResult:
+    ev = rule["evidence"]
+    return ComplianceResult(
+        clause_title=clause.title,
+        clause_id=clause.clause_id,
+        status=rule["verdict"],
+        confidence=rule["confidence"],
+        reason=rule["reason"],
+        evidence=ev if isinstance(ev, list) else [ev] if ev is not None else [],
+    )
+
+
 def evaluate_deterministic(
     clause: Clause,
     cfr_text: str,
@@ -312,65 +343,33 @@ def evaluate_deterministic(
     part: str | None = None,
     section: str | None = None,
 ) -> ComplianceResult:
-    """Run all deterministic rules against a clause-CFR pair and return
-    a ComplianceResult.
+    """Run all deterministic rules against a clause-CFR pair.
 
-    The verdict hierarchy: Non-Compliant > Compliant > Needs Review.
-    Rules are evaluated in order (3, then 1, then 2); the first rule
-    to produce a verdict other than "Needs Review" wins. If all rules
-    are "Needs Review", the caller should fall back to the LLM.
-
-    Returns a ComplianceResult with evidence populated from any rules
-    that fired.
+    In the default "advisory" mode this always returns "Needs Review"
+    (so the caller falls back to the LLM) and lists any rule signals in
+    the reason. In "decisive" mode (CFR_DETERMINISTIC_MODE=decisive) the
+    first rule to produce a verdict, in the order 3, 1, 2, decides.
     """
-    # Rule 3: Specific requirement check (most specific, requires part/section)
-    r3 = rule_3_specific_requirement(clause, cfr_text, title, part, section)
-    if r3["verdict"] != "Needs Review":
-        return ComplianceResult(
-            clause_title=clause.title,
-            clause_id=clause.clause_id,
-            status=r3["verdict"],
-            confidence=r3["confidence"],
-            reason=r3["reason"],
-            evidence=r3["evidence"]
-            if isinstance(r3["evidence"], list)
-            else [r3["evidence"]] if r3["evidence"] is not None else [],
-        )
+    rules = [
+        ("rule_3", rule_3_specific_requirement(clause, cfr_text, title, part, section)),
+        ("rule_1", rule_1_mandatory_obligation(clause, cfr_text, title)),
+        ("rule_2", rule_2_prohibited_violation(clause, cfr_text, title)),
+    ]
+    fired = [(name, r) for name, r in rules if r["verdict"] != "Needs Review"]
 
-    # Rule 1: Mandatory obligation check
-    r1 = rule_1_mandatory_obligation(clause, cfr_text, title)
-    if r1["verdict"] != "Needs Review":
-        return ComplianceResult(
-            clause_title=clause.title,
-            clause_id=clause.clause_id,
-            status=r1["verdict"],
-            confidence=r1["confidence"],
-            reason=r1["reason"],
-            evidence=r1["evidence"]
-            if isinstance(r1["evidence"], list)
-            else [r1["evidence"]] if r1["evidence"] is not None else [],
-        )
+    if fired and _deterministic_mode() == "decisive":
+        return _as_result(clause, fired[0][1])
 
-    # Rule 2: Prohibited violation check
-    r2 = rule_2_prohibited_violation(clause, cfr_text, title)
-    if r2["verdict"] != "Needs Review":
-        return ComplianceResult(
-            clause_title=clause.title,
-            clause_id=clause.clause_id,
-            status=r2["verdict"],
-            confidence=r2["confidence"],
-            reason=r2["reason"],
-            evidence=r2["evidence"]
-            if isinstance(r2["evidence"], list)
-            else [r2["evidence"]] if r2["evidence"] is not None else [],
-        )
-
-    # All rules Needs Review - fall back to LLM
+    if fired:
+        signals = "; ".join(f"{name} suggests {r['verdict']} ({r['reason']})" for name, r in fired)
+        reason = f"Deterministic rules are advisory; LLM evaluation required. Signals: {signals}"
+    else:
+        reason = "No deterministic rule could reach a conclusion; LLM evaluation required"
     return ComplianceResult(
         clause_title=clause.title,
         clause_id=clause.clause_id,
         status="Needs Review",
         confidence=0.0,
-        reason="No deterministic rule could reach a conclusion; LLM evaluation required",
+        reason=reason,
         evidence=[],
     )

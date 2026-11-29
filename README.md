@@ -16,8 +16,9 @@ This system demonstrates a **controlled AI architecture** where:
 
 - **authoritative regulatory retrieval comes first** — current CFR text is the
   only source of regulatory truth
-- **deterministic checks constrain the workflow** — LLM-free rules provide fast,
-  auditable verdicts before any model is consulted
+- **deterministic checks are advisory** — LLM-free rules record review
+  signals but do not decide; the labeled eval showed that letting them decide
+  produced wrong verdicts, so they now inform reviewers instead
 - **LLM reasoning is evidence-grounded** — the model must cite only the provided
   regulation, and provenance is attached by the retrieval layer, never the model
 - **verification gates uncertain outputs** — conflicts and ungrounded results
@@ -33,7 +34,7 @@ This system demonstrates a **controlled AI architecture** where:
 
 - MCP-based retrieval of the official **eCFR** API (8 typed tools)
 - Configurable **LLM evaluation** via an OpenAI-compatible endpoint
-- Deterministic compliance rules (LLM-free, auditable)
+- Deterministic rule signals (LLM-free, advisory; legacy decisive mode kept for comparison)
 - Evidence grounding + independent **verification**
 - **Prompt-injection defenses** and security boundaries
 - **Advisory compliance memory** with durable JSONL storage
@@ -54,7 +55,7 @@ flowchart TD
     C[Contract / Clause] --> S[Security Boundary]
     S --> R[Authoritative eCFR Retrieval]
     R --> M[Memory Lookup<br/>Advisory only]
-    M --> D[Deterministic Evaluation]
+    M --> D[Deterministic Signals<br/>Advisory only]
     D --> L[LLM Evaluation]
     L --> V[Verification]
     V -->|uncertain| NR[NEEDS_REVIEW]
@@ -242,7 +243,7 @@ uv run pytest tests/test_live_llm_integration.py
 uv run ruff check .
 ```
 
-Current validation: **301 offline tests** (all passing), plus 9 PostgreSQL
+Current validation: **304 offline tests** (all passing), plus 9 PostgreSQL
 integration tests and 6 live LLM tests that skip cleanly when no database or
 API key is configured.
 
@@ -262,7 +263,7 @@ agent/
   compliance_pipeline.py   # orchestration + authority order
   compliance_agent.py      # LLM evaluation
   security.py              # prompt-injection + input defenses
-  deterministic_rules.py   # LLM-free rules
+  deterministic_rules.py   # LLM-free rule signals (advisory by default)
   verification_agent.py    # evidence/consistency verification
   memory.py / memory_store.py  # advisory compliance memory
   reporting.py             # report persistence
