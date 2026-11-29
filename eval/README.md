@@ -10,8 +10,8 @@ uv run python -m eval.fetch_cfr_text      # writes eval/cases.jsonl
 ```
 
 ## 2. Verify every label by hand (the important part)
-`cases_draft.jsonl` holds 40 draft cases across 8 CFR sections (HIPAA, FAR,
-OSHA, Part 11, Uniform Guidance, FTC Safeguards, HazCom). The drafted labels
+`cases_draft.jsonl` holds 35 draft cases across 7 CFR sections (HIPAA, FAR,
+OSHA, Part 11, Uniform Guidance, FTC Safeguards). The drafted labels
 were written **without** the regulation text in hand. For each row in
 `eval/cases.jsonl`:
 

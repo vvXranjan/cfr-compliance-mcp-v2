@@ -211,10 +211,14 @@ class ComplianceAgent:
             "temperature": 0,
             "response_format": {"type": "json_object"},
         }
+        effort = os.getenv("LLM_REASONING_EFFORT", "").strip()
+        if effort:
+            payload["reasoning_effort"] = effort
+        timeout_s = _llm_timeout_s()
 
         try:
-            with httpx.Client(timeout=60) as client:
-                resp = client.post(url, headers=headers, json=payload, timeout=60)
+            with httpx.Client(timeout=timeout_s) as client:
+                resp = client.post(url, headers=headers, json=payload, timeout=timeout_s)
                 if resp.status_code != 200:
                     raise RuntimeError(
                         f"LLM API returned status {resp.status_code}: {resp.text[:200]}"
@@ -410,6 +414,14 @@ def _llm_api_key() -> str | None:
 def _llm_base_url() -> str:
     """Return the LLM endpoint base URL (default: OpenAI /v1 endpoint)."""
     return os.getenv("LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+
+
+def _llm_timeout_s() -> float:
+    """Return the per-request LLM timeout in seconds (LLM_TIMEOUT_S, default 120)."""
+    try:
+        return float(os.getenv("LLM_TIMEOUT_S", "120"))
+    except ValueError:
+        return 120.0
 
 
 def _llm_model() -> str:

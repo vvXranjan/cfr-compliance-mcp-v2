@@ -153,6 +153,8 @@ async def evaluate(cases: list[dict], systems: list[str]) -> dict[str, list[dict
             })
             print(f"  [{system}] {case['id']}: expected={case['expected']:<13} "
                   f"got={result.status:<13} ungrounded={len(ungrounded)} {latency:.1f}s")
+            if result.status == "Needs Review":
+                print(f"      why: {result.reason[:160]}")
         out[system] = rows
     return out
 

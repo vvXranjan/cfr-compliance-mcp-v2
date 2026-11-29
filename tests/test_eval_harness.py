@@ -88,7 +88,7 @@ def test_refuses_missing_cfr_text(tmp_path: Path) -> None:
 
 def test_draft_cases_file_is_well_formed() -> None:
     rows = run_eval.load_cases(Path(run_eval.HERE) / "cases_draft.jsonl")
-    assert len(rows) == 40
-    assert len({r["id"] for r in rows}) == 40
+    assert len(rows) == 35
+    assert len({r["id"] for r in rows}) == 35
     assert all(r["expected"] in {"Compliant", "Non-Compliant", "Needs Review"} for r in rows)
     assert all(r["label_status"] == "unverified" for r in rows)
