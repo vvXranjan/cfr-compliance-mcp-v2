@@ -110,7 +110,7 @@ class ComplianceAgent:
         """
         Args:
             model: An Agno-compatible model instance. Defaults to the
-                configured LLM (ATM/Nemotron via `ATM_API_KEY`) when not
+                configured OpenAI-compatible LLM (`LLM_API_KEY`) when not
                 provided.
         """
         self.agent = Agent(
@@ -162,7 +162,7 @@ class ComplianceAgent:
         api_key = _llm_api_key()
         if not api_key:
             raise RuntimeError(
-                "No LLM API key configured. Set ATM_API_KEY (or OPENAI_API_KEY) "
+                "No LLM API key configured. Set LLM_API_KEY (or OPENAI_API_KEY) "
                 "to enable LLM-based compliance evaluation."
             )
 
@@ -175,7 +175,7 @@ class ComplianceAgent:
         )
 
         # Send the prompt to the LLM via a direct HTTP request to the
-        # configured OpenAI-compatible endpoint (ATM/Nemotron by default).
+        # configured OpenAI-compatible endpoint.
         url = f"{_llm_base_url()}/chat/completions"
         headers = {
             "Authorization": f"Bearer {api_key}",
@@ -394,28 +394,27 @@ compliance.
 # ------------------------------------------------------------------
 #
 # The compliance agent talks to an OpenAI-compatible chat endpoint
-# (by default the ATM-hosted Nemotron service). Endpoint, model and
+# (OpenAI by default). Endpoint, model and
 # credential are environment-driven -- never hard-coded -- so the
-# same code can point at any compatible provider (ATM, OpenAI,
+# same code can point at any compatible provider (OpenAI, Groq, Gemini,
 # Ollama's OpenAI-compatible API, a local vLLM, ...) without edits.
 #
-# Preference order: ATM_API_KEY (ATM/Nemotron default endpoint)
-# falls back to OPENAI_API_KEY for a generic OpenAI-compatible host.
+# Credential preference: LLM_API_KEY, then OPENAI_API_KEY.
 
 
 def _llm_api_key() -> str | None:
     """Return the configured LLM credential, or None if none is set."""
-    return os.getenv("ATM_API_KEY") or os.getenv("OPENAI_API_KEY") or None
+    return os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY") or None
 
 
 def _llm_base_url() -> str:
-    """Return the LLM endpoint base URL (default: ATM /v1 endpoint)."""
-    return os.getenv("ATM_BASE_URL", "https://llm.example.invalid/v1").rstrip("/")
+    """Return the LLM endpoint base URL (default: OpenAI /v1 endpoint)."""
+    return os.getenv("LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
 
 
 def _llm_model() -> str:
-    """Return the LLM model identifier (default: Nemotron 3 nano omni)."""
-    return os.getenv("ATM_MODEL", "nvidia/nemotron-3-nano-omni")
+    """Return the LLM model identifier (override with LLM_MODEL)."""
+    return os.getenv("LLM_MODEL", "gpt-4o-mini")
 
 
 def evaluate_compliance(

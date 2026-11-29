@@ -18,7 +18,7 @@ CFR retrieval layer are mocked.
 
 IMPORTANT -- these are SYNTHETIC numbers:
 
-  * No internet, ATM, OpenAI, Ollama, GPU, or real LLM is used.
+  * No internet, hosted LLM, Ollama, GPU, or real LLM is used.
   * The stub sleeps a fixed, configurable latency per clause so that the
     concurrency benefit is measurable.
   * Results measure the orchestration/concurrency layer only, with a stub

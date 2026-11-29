@@ -84,7 +84,10 @@ guess.
 The model is instructed to reference **only** the provided regulation text, and
 evidence provenance (`source`, `retrieved_at`, `retrieval_method`, `version`) is
 attached by the retrieval layer. The model never manufactures where evidence
-came from; ungrounded output is routed to review.
+came from. Every quoted `text_span` must also appear **verbatim** in the
+retrieved regulation text (case, whitespace and quote style are normalized);
+an invented or paraphrased quote fails verification and the clause is routed
+to `NEEDS_REVIEW`.
 
 ### Compliance Memory Is Advisory
 
@@ -192,9 +195,9 @@ migration service, and health checks. The app waits for migrations to complete.
 
 | Variable | Requirement | Purpose |
 |---|---|---|
-| `ATM_API_KEY` | Optional (LLM) | Preferred credential for the LLM evaluation step |
-| `ATM_BASE_URL` | Optional | LLM endpoint (default `https://llm.example.invalid/v1`) |
-| `ATM_MODEL` | Optional | LLM model (default Nemotron) |
+| `LLM_API_KEY` | Optional (LLM) | Credential for any OpenAI-compatible endpoint (falls back to `OPENAI_API_KEY`) |
+| `LLM_BASE_URL` | Optional | LLM endpoint (default `https://api.openai.com/v1`) |
+| `LLM_MODEL` | Optional | LLM model id (default `gpt-4o-mini`) |
 | `OPENAI_API_KEY` | Optional | Fallback OpenAI-compatible credential |
 | `ECFR_BASE_URL` | Optional | eCFR API base URL |
 | `CFR_REPORTS_DIR` | Optional (file backend) | Enable report persistence |
@@ -239,8 +242,9 @@ uv run pytest tests/test_live_llm_integration.py
 uv run ruff check .
 ```
 
-Current validation: **268 offline tests**, 9 PostgreSQL integration tests
-(clean-skip when unavailable), and 9 live LLM tests.
+Current validation: **296 offline tests** (all passing), plus 9 PostgreSQL
+integration tests and 6 live LLM tests that skip cleanly when no database or
+API key is configured.
 
 ## Project Structure
 

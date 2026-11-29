@@ -124,11 +124,11 @@ app.add_middleware(
 )
 
 # Whether the LLM agent is available for the LLM-fallback step. The
-# agent itself reads ATM_API_KEY/OPENAI_API_KEY; this flag only controls
+# agent itself reads LLM_API_KEY/OPENAI_API_KEY; this flag only controls
 # whether the API attempts an LLM call when deterministic rules are
 # inconclusive. LLM recommendation is never treated as authorization --
 # see the human-review boundary documented on each endpoint.
-LLM_AVAILABLE = os.getenv("ATM_API_KEY") is not None or os.getenv("OPENAI_API_KEY") is not None
+LLM_AVAILABLE = os.getenv("LLM_API_KEY") is not None or os.getenv("OPENAI_API_KEY") is not None
 
 # When set, /evaluate-bulk persists an auditable report to this directory
 # (typically the repository's reports/). Opt-in: unset means no
@@ -687,7 +687,7 @@ def _evaluate_clause(
             clause,
             (
                 "Deterministic rules were inconclusive and no LLM is "
-                "configured (set ATM_API_KEY or OPENAI_API_KEY). Human "
+                "configured (set LLM_API_KEY or OPENAI_API_KEY). Human "
                 "review required."
             ),
             deterministic_status=det_result.status,

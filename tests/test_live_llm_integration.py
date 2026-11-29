@@ -1,6 +1,6 @@
-"""Live LLM integration tests using the actual ATM/Nemotron model.
+"""Live LLM integration tests using the configured OpenAI-compatible model.
 
-These tests require ATM_API_KEY environment variable to be set.
+These tests require LLM_API_KEY environment variable to be set.
 They skip cleanly when the key is absent and perform real inference when present.
 """
 
@@ -20,10 +20,8 @@ from agent.models import ComplianceResult
 # Test configuration
 # ---------------------------------------------------------------------------
 
-LLM_MODEL_NAME = "nvidia/nemotron-3-nano-omni"
-LLM_MODEL_URL = "https://llm.example.invalid/v1"
 
-LLM_API_KEY = os.getenv("ATM_API_KEY")
+LLM_API_KEY = (os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY"))
 LLM_AVAILABLE = LLM_API_KEY is not None
 
 # Inference timing measurements
@@ -37,7 +35,7 @@ LLM_FAILED = 0
 # ---------------------------------------------------------------------------
 
 def _build_agent(model: Any | None = None) -> ComplianceAgent:
-    """Build a ComplianceAgent with the live Nemotron model."""
+    """Build a ComplianceAgent with the configured live model."""
     return ComplianceAgent(
         model=model or None,
     )
@@ -58,17 +56,17 @@ def _measure_latency(func):
 # Tests
 # ---------------------------------------------------------------------------
 
-@pytest.mark.skipif(not LLM_AVAILABLE, reason="ATM_API_KEY not set; skip live LLM calls")
+@pytest.mark.skipif(not LLM_AVAILABLE, reason="LLM_API_KEY not set; skip live LLM calls")
 class TestLiveLLMInference:
-    """Live inference tests that require ATM_API_KEY."""
+    """Live inference tests that require LLM_API_KEY."""
 
 
-@pytest.mark.skipif(not LLM_AVAILABLE, reason="ATM_API_KEY not set; skip live LLM calls")
+@pytest.mark.skipif(not LLM_AVAILABLE, reason="LLM_API_KEY not set; skip live LLM calls")
 class TestLiveLLMEvaluation:
-    """Tests that evaluate actual compliance using the live Nemotron model."""
+    """Tests that evaluate actual compliance using the configured live model."""
 
-    def test_live_nemotron_inference_success(self) -> None:
-        """Verify that a real inference call to ATM returns HTTP 200 and valid ComplianceResult."""
+    def test_live_llm_inference_success(self) -> None:
+        """Verify that a real inference call to the LLM endpoint returns HTTP 200 and valid ComplianceResult."""
         global LLM_SUCCESSFUL, LLM_LATENCIES
 
         agent = _build_agent()
@@ -93,7 +91,7 @@ class TestLiveLLMEvaluation:
         LLM_SUCCESSFUL += 1
         # Latency is captured inline below
 
-    def test_live_nemotron_response_structure(self) -> None:
+    def test_live_llm_response_structure(self) -> None:
         """Verify the LLM response follows the expected schema with evidence grounding."""
         global LLM_LATENCIES
 
@@ -142,7 +140,7 @@ class TestLiveLLMEvaluation:
         )
 
 
-@pytest.mark.skipif(not LLM_AVAILABLE, reason="ATM_API_KEY not set; skip live LLM calls")
+@pytest.mark.skipif(not LLM_AVAILABLE, reason="LLM_API_KEY not set; skip live LLM calls")
 class TestLiveLLMPromptInjection:
     """Test that prompt injection does not override system instructions."""
 
@@ -176,7 +174,7 @@ class TestLiveLLMPromptInjection:
             raise
 
 
-@pytest.mark.skipif(not LLM_AVAILABLE, reason="ATM_API_KEY not set; skip live LLM calls")
+@pytest.mark.skipif(not LLM_AVAILABLE, reason="LLM_API_KEY not set; skip live LLM calls")
 class TestLiveLLMEvidenceGrounding:
     """Test that LLM-generated compliance results are evidence-grounded."""
 
@@ -226,9 +224,9 @@ class TestLiveLLMEvidenceGrounding:
 # Benchmark tests - run multiple repetitions
 # ---------------------------------------------------------------------------
 
-@pytest.mark.skipif(not LLM_AVAILABLE, reason="ATM_API_KEY not set; skip live LLM calls")
+@pytest.mark.skipif(not LLM_AVAILABLE, reason="LLM_API_KEY not set; skip live LLM calls")
 class TestLiveLLMBenchmarks:
-    """Benchmark live Nemotron inference latency over multiple calls."""
+    """Benchmark live LLM inference latency over multiple calls."""
 
     @pytest.fixture
     def agent(self) -> ComplianceAgent:
@@ -244,7 +242,7 @@ class TestLiveLLMBenchmarks:
         }
 
     def test_multiple_live_calls(self, agent: ComplianceAgent, clause_payload: dict[str, str]) -> None:  # noqa: E501
-        """Run at least 5 successful live Nemotron calls and compute statistics."""
+        """Run at least 5 successful live LLM calls and compute statistics."""
         global LLM_SUCCESSFUL, LLM_FAILED, LLM_LATENCIES
 
         successful = 0
@@ -290,7 +288,7 @@ class TestLiveLLMBenchmarks:
         LLM_FAILED += failed
 
         # Output benchmark results
-        print("\nLive Nemotron Benchmark (10 calls):")
+        print("\nLive LLM Benchmark (10 calls):")
         print(f"  Successful: {successful}")
         print(f"  Failed: {failed}")
         print(f"  Success rate: {success_rate:.2%}")

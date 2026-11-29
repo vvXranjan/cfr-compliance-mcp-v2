@@ -382,7 +382,7 @@ def test_verifier_accept_never_authorization() -> None:
     recommendation still leaves the result explicitly 'verified' by the
     system, and any conflict routes to needs_review (asserted above)."""
     report = verify_compliance(
-        result=_result("Compliant", evidence=[EvidencePassage(title=40, text_span="x", citation="40 CFR 261.10")]),  # noqa: E501
+        result=_result("Compliant", evidence=[EvidencePassage(title=40, text_span="must be disposed per EPA requirements", citation="40 CFR 261.10")]),  # noqa: E501
         clause=_needs_review_clause(),
         cfr_text="Hazardous waste must be disposed per EPA requirements.",
         title=40,

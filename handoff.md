@@ -599,7 +599,7 @@ and `cfr_citation` are supplied by the caller (Finding #1).
   - `/api/versioner/v1/versions/title-{title}.json`
   - `/api/search/v1/results`
   - `/api/admin/v1/agencies.json`
-- **LLM provider (OpenAI-compatible):** default `https://llm.example.invalid/v1` (see Part 6).
+- **LLM provider (OpenAI-compatible):** default `https://api.openai.com/v1` (see Part 6).
 
 ### Where does the citation come from?
 - In the **full pipeline**: `agent/mcp_search.py` `_retrieve_text` builds it from the tool's
@@ -642,10 +642,10 @@ boundary:
 
 - **File that initializes the LLM:** `agent/compliance_agent.py`.
 - **Provider/model config (env):**
-  - `ATM_API_KEY` (preferred credential) — also gates `LLM_AVAILABLE` in `api.py:131`.
-  - `ATM_BASE_URL` (default `https://llm.example.invalid/v1`) — OpenAI-compatible endpoint.
-  - `ATM_MODEL` (default `nvidia/nemotron-3-nano-omni`).
-  - `OPENAI_API_KEY` (fallback credential). Base URL/model then use ATM defaults.
+  - `LLM_API_KEY` (preferred credential) — also gates `LLM_AVAILABLE` in `api.py:131`.
+  - `LLM_BASE_URL` (default `https://api.openai.com/v1`) — OpenAI-compatible endpoint.
+  - `LLM_MODEL` (default `gpt-4o-mini`).
+  - `OPENAI_API_KEY` (fallback credential). Base URL/model then use the defaults.
   - Read by `_llm_api_key()` / `_llm_base_url()` / `_llm_model()` (`compliance_agent.py:406-418`).
 - **Is it OpenAI-compatible?** Yes. `ComplianceAgent` constructs an Agno `OpenAIChat` model, but the
   actual call is a **direct HTTP POST** to `{base_url}/chat/completions` with
@@ -880,7 +880,7 @@ The backend implements (`agent/security.py`):
 
 ### What the frontend must NEVER contain / expose
 ```text
-LLM API keys                    (ATM_API_KEY / OPENAI_API_KEY)
+LLM API keys                    (LLM_API_KEY / OPENAI_API_KEY)
 Database credentials            (CFR_DATABASE_URL)
 Internal eCFR credentials       (none exist — eCFR is public, but keep backend-only anyway)
 Backend environment variables   (.env)
@@ -1208,7 +1208,7 @@ in the allow-list.
 ### Environment variables (frontend)
 - `VITE_API_BASE_URL` (backend base URL).
 - `VITE_CORS_ORIGIN` (your origin, for local dev).
-- **Never** put `ATM_API_KEY`, `OPENAI_API_KEY`, `CFR_DATABASE_URL`, or backend `.env` values in the
+- **Never** put `LLM_API_KEY`, `OPENAI_API_KEY`, `CFR_DATABASE_URL`, or backend `.env` values in the
   frontend.
 
 ---
@@ -1392,7 +1392,7 @@ Verified from the repository (not assumed):
    (`agent/persistence/models.py:117`; README). Any client can call the API and submit review decisions.
 4. **Synchronous evaluation latency.** A single LLM-fallback evaluation can take tens of seconds;
    bulk (max 200) is sequential per clause (each may hit the LLM).
-5. **LLM provider availability.** LLM fallback requires `ATM_API_KEY` or `OPENAI_API_KEY`; without
+5. **LLM provider availability.** LLM fallback requires `LLM_API_KEY` or `OPENAI_API_KEY`; without
    one, inconclusive clauses resolve to `Needs Review`. `LLM_AVAILABLE` is surfaced in `/health`.
 6. **eCFR network dependency (full pipeline).** Retrieval depends on the public eCFR API being
    reachable; version-specific XML parsing was not live-verified in the build environment (documented
@@ -1436,7 +1436,7 @@ API today**, `cfr_text`/`cfr_citation` must be supplied by the caller. The front
 
 ### 5. Where the LLM data comes from
 The AI analysis (`status`/`confidence`/`reason`/evidence excerpts) comes from the OpenAI-compatible
-LLM endpoint (`agent/compliance_agent.py`; `ATM_BASE_URL`, default Nemotron), used only as a fallback
+LLM endpoint (`agent/compliance_agent.py`; `LLM_BASE_URL`, default gpt-4o-mini), used only as a fallback
 when deterministic rules are inconclusive.
 
 ### 6. How compliance is determined

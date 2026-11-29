@@ -25,6 +25,7 @@ parameters.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from pydantic import BaseModel
@@ -50,6 +51,46 @@ class VerificationReport(BaseModel):
 
     # Additional evidence or reasons
     notes: str
+
+
+_QUOTE_MAP = str.maketrans({
+    "\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"',
+    "\u2013": "-", "\u2014": "-", "\u00a0": " ",
+})
+_ELLIPSIS = re.compile(r"\.\.\.|\u2026")
+_MIN_SEGMENT_WORDS = 3
+
+
+def _normalize_text(text: str) -> str:
+    """Lowercase, unify quotes/dashes and collapse whitespace."""
+    return " ".join(text.translate(_QUOTE_MAP).lower().split())
+
+
+def span_is_grounded(span: str, source_text: str) -> bool:
+    """Return True only if ``span`` is a verbatim excerpt of ``source_text``.
+
+    Comparison ignores case, whitespace and curly-vs-straight quotes. An
+    ellipsis may join excerpts: each segment must then appear in the
+    source, in order. Empty spans, and spans whose segments are all
+    shorter than three words, are never grounded.
+    """
+    if not span or not span.strip() or not source_text:
+        return False
+    source = _normalize_text(source_text)
+    segments = [
+        _normalize_text(seg).strip(" .,;:\"'")
+        for seg in _ELLIPSIS.split(span)
+    ]
+    segments = [seg for seg in segments if seg]
+    if not segments or all(len(seg.split()) < _MIN_SEGMENT_WORDS for seg in segments):
+        return False
+    pos = 0
+    for seg in segments:
+        idx = source.find(seg, pos)
+        if idx < 0:
+            return False
+        pos = idx + len(seg)
+    return True
 
 
 def _check_deterministic_consistency(
@@ -163,20 +204,31 @@ def _check_evidence_coverage(
             "details": "Needs Review with empty evidence is acceptable - LLM could not decide.",
         }
 
-    # Evidence exists - verify it relates to the CFR text
-    evidence_topics = []
-    for ev in evidence:
-        ev_kw = set(w for w in ev.text_span.lower().split() if len(w) >= 3)
-        cfr_kw = set(w for w in cfr_text.lower().split() if len(w) >= 3)
-        overlap = ev_kw & cfr_kw
-        evidence_topics.append(
-            {"citation": ev.citation, "overlap_count": len(overlap)}
-        )
+    # Evidence exists - every quoted span must appear verbatim (after
+    # whitespace/quote normalization) in the retrieved regulation text.
+    # Keyword overlap is not enough: a paraphrase or an invented quote
+    # that shares words with the regulation must not count as grounded.
+    ungrounded = [
+        ev.citation or f"{ev.title} CFR {ev.part}.{ev.section}"
+        for ev in evidence
+        if not span_is_grounded(ev.text_span, cfr_text)
+    ]
+    if ungrounded:
+        return {
+            "sufficient": False,
+            "grounded": len(evidence) - len(ungrounded),
+            "ungrounded": ungrounded,
+            "details": f"{len(ungrounded)} of {len(evidence)} evidence passage(s) "
+            "are not verbatim spans of the retrieved CFR text: "
+            f"{ungrounded}. Possible fabricated or paraphrased citation.",
+        }
 
     return {
         "sufficient": True,
-        "details": f"Evidence passages present: {len(evidence)} passage(s). "
-        f"Topic overlaps with CFR text: {evidence_topics}",
+        "grounded": len(evidence),
+        "ungrounded": [],
+        "details": f"All {len(evidence)} evidence passage(s) are verbatim spans "
+        "of the retrieved CFR text.",
     }
 
 

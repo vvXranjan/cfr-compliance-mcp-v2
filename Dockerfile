@@ -10,7 +10,7 @@
 # Build: docker build -t cfr-compliance-mcp .
 # Run:
 #   docker run --rm -p 8000:8000 \
-#     -e ATM_API_KEY=... \
+#     -e LLM_API_KEY=... -e LLM_MODEL=... \
 #     cfr-compliance-mcp
 #
 # Tracing is best-effort: the app exports spans to a Jaeger *agent* over
