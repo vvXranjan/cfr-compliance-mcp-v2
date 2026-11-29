@@ -242,9 +242,18 @@ uv run pytest tests/test_live_llm_integration.py
 uv run ruff check .
 ```
 
-Current validation: **296 offline tests** (all passing), plus 9 PostgreSQL
+Current validation: **301 offline tests** (all passing), plus 9 PostgreSQL
 integration tests and 6 live LLM tests that skip cleanly when no database or
 API key is configured.
+
+## Evaluation
+
+`eval/` compares three approaches on hand-labeled clauses with real eCFR
+text: a plain LLM (no retrieval), naive RAG (retrieval, no checks) and this
+pipeline. It reports accuracy, wrong decisions, and how many quoted
+"evidence" spans do not actually appear in the regulation. See
+[`eval/README.md`](eval/README.md). Results are published only from
+human-verified labels.
 
 ## Project Structure
 

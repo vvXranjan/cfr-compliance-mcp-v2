@@ -1,0 +1,226 @@
+"""Compare three ways of judging contract clauses against CFR text.
+
+Systems (all use the same LLM, configured by LLM_API_KEY / LLM_BASE_URL /
+LLM_MODEL):
+
+  A  plain_llm   The model gets the clause and only the citation. It must
+                 recall the regulation itself. Shows what happens without
+                 retrieval.
+  B  naive_rag   The model gets the clause and the real eCFR text. Its
+                 answer is accepted as-is: no rules, no verification.
+  C  pipeline    This project: security gate -> deterministic rules ->
+                 LLM -> verification (incl. verbatim span check) ->
+                 NEEDS_REVIEW on any doubt.
+
+Metrics per system (labels come from eval/cases.jsonl):
+  accuracy            exact match with the human label, over all cases
+  decided             share of cases answered Compliant/Non-Compliant
+  wrong_decision      decided AND wrong (the dangerous error), over all cases
+  ungrounded_spans    evidence quotes NOT found verbatim in the real CFR text
+  accepted_ungrounded decided cases whose evidence holds >=1 ungrounded quote
+  latency p50 / p95   seconds per clause
+
+The final run refuses to start while any label is unverified, because
+a metric computed against unchecked labels means nothing. Use
+--allow-unverified for a dry run; its output is stamped DRY RUN.
+
+Usage:
+    uv run python -m eval.run_eval                       # all systems
+    uv run python -m eval.run_eval --systems pipeline --limit 5 --allow-unverified
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import statistics
+import sys
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from agent import compliance_pipeline
+from agent.compliance_pipeline import _evaluate_match
+from agent.mcp_search import CfrMatch
+from agent.models import Clause, ComplianceResult
+from agent.verification_agent import span_is_grounded
+
+HERE = Path(__file__).resolve().parent
+CASES = HERE / "cases.jsonl"
+RESULTS = HERE / "results"
+SYSTEMS = ("plain_llm", "naive_rag", "pipeline")
+DECIDED = {"Compliant", "Non-Compliant"}
+
+NO_TEXT_NOTE = (
+    "[No regulation text is provided. Rely on your own knowledge of {citation}. "
+    "Quote the regulation in text_span exactly as you remember it.]"
+)
+
+
+def load_cases(path: Path) -> list[dict]:
+    rows = []
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            rows.append(json.loads(line))
+    return rows
+
+
+def _llm(**kwargs: Any) -> ComplianceResult:
+    # One patch point for tests: the same function the pipeline calls.
+    return compliance_pipeline.evaluate_compliance(**kwargs)
+
+
+def _error_result(clause: Clause, exc: Exception) -> ComplianceResult:
+    return ComplianceResult(
+        clause_title=clause.title, clause_id=clause.clause_id, status="Needs Review",
+        confidence=0.0, reason=f"evaluation error: {type(exc).__name__}: {exc}", evidence=[],
+    )
+
+
+async def run_one(system: str, case: dict) -> tuple[ComplianceResult, float]:
+    clause = Clause(title=case["clause_title"], text=case["clause_text"])
+    citation = case.get("cfr_citation") or f"{case['cfr_title']} CFR {case['cfr_section']}"
+    start = time.perf_counter()
+    try:
+        if system == "plain_llm":
+            result = await asyncio.to_thread(
+                _llm, clause_title=clause.title, clause_text=clause.text,
+                cfr_citation=citation, cfr_text=NO_TEXT_NOTE.format(citation=citation),
+            )
+        elif system == "naive_rag":
+            result = await asyncio.to_thread(
+                _llm, clause_title=clause.title, clause_text=clause.text,
+                cfr_citation=citation, cfr_text=case["cfr_text"],
+            )
+        elif system == "pipeline":
+            match = CfrMatch(
+                clause=clause, citation=citation, regulation_text=case["cfr_text"],
+                part=case["cfr_part"], section=case["cfr_section"], date=case.get("cfr_date", ""),
+            )
+            result = await _evaluate_match(match, memory=None)
+        else:
+            raise ValueError(f"unknown system {system!r}")
+    except Exception as exc:  # noqa: BLE001 -- one failure must not stop the run
+        result = _error_result(clause, exc)
+    return result, time.perf_counter() - start
+
+
+def score(rows: list[dict]) -> dict[str, Any]:
+    n = len(rows)
+    correct = sum(r["predicted"] == r["expected"] for r in rows)
+    decided = [r for r in rows if r["predicted"] in DECIDED]
+    wrong_decided = sum(r["predicted"] != r["expected"] for r in decided)
+    spans = sum(r["n_spans"] for r in rows)
+    ungrounded = sum(r["n_ungrounded"] for r in rows)
+    accepted_ungrounded = sum(1 for r in decided if r["n_ungrounded"] > 0)
+    lat = sorted(r["latency_s"] for r in rows)
+    p95 = lat[min(len(lat) - 1, int(round(0.95 * (len(lat) - 1))))] if lat else 0.0
+    return {
+        "cases": n,
+        "accuracy": round(correct / n, 4) if n else 0.0,
+        "correct": correct,
+        "decided": len(decided),
+        "wrong_decision": wrong_decided,
+        "wrong_decision_rate": round(wrong_decided / n, 4) if n else 0.0,
+        "evidence_spans": spans,
+        "ungrounded_spans": ungrounded,
+        "ungrounded_span_rate": round(ungrounded / spans, 4) if spans else 0.0,
+        "accepted_with_ungrounded_evidence": accepted_ungrounded,
+        "errors": sum(r["error"] for r in rows),
+        "latency_p50_s": round(statistics.median(lat), 3) if lat else 0.0,
+        "latency_p95_s": round(p95, 3),
+    }
+
+
+async def evaluate(cases: list[dict], systems: list[str]) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for system in systems:
+        rows = []
+        for case in cases:
+            result, latency = await run_one(system, case)
+            ungrounded = [ev.text_span for ev in result.evidence
+                          if not span_is_grounded(ev.text_span, case["cfr_text"])]
+            rows.append({
+                "id": case["id"], "expected": case["expected"], "predicted": result.status,
+                "confidence": result.confidence, "n_spans": len(result.evidence),
+                "n_ungrounded": len(ungrounded), "ungrounded": ungrounded,
+                "error": result.reason.startswith("evaluation error:"),
+                "reason": result.reason[:300], "latency_s": round(latency, 3),
+            })
+            print(f"  [{system}] {case['id']}: expected={case['expected']:<13} "
+                  f"got={result.status:<13} ungrounded={len(ungrounded)} {latency:.1f}s")
+        out[system] = rows
+    return out
+
+
+def to_markdown(summary: dict[str, dict], meta: dict) -> str:
+    head = "DRY RUN (unverified labels) -- do not publish\n\n" if meta["dry_run"] else ""
+    lines = [
+        f"{head}Model `{meta['model']}`, {meta['cases']} hand-labeled cases, "
+        f"run {meta['run_at']}.\n",
+        "| System | Accuracy | Decided | Wrong decisions | Ungrounded quotes | "
+        "Accepted w/ ungrounded quote | p50 s | p95 s |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for system, s in summary.items():
+        lines.append(
+            f"| {system} | {s['correct']}/{s['cases']} ({s['accuracy']:.0%}) | {s['decided']} | "
+            f"{s['wrong_decision']} | {s['ungrounded_spans']}/{s['evidence_spans']} | "
+            f"{s['accepted_with_ungrounded_evidence']} | "
+            f"{s['latency_p50_s']} | {s['latency_p95_s']} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--cases", type=Path, default=CASES)
+    ap.add_argument("--systems", nargs="+", choices=SYSTEMS, default=list(SYSTEMS))
+    ap.add_argument("--limit", type=int, default=0, help="only the first N cases")
+    ap.add_argument("--allow-unverified", action="store_true",
+                    help="dry run even if some labels are not verified")
+    args = ap.parse_args(argv)
+
+    cases = load_cases(args.cases)
+    missing = [c["id"] for c in cases if not c.get("cfr_text")]
+    if missing:
+        print(f"{len(missing)} case(s) have no cfr_text; "
+              "run `python -m eval.fetch_cfr_text` first.")
+        return 2
+    unverified = [c["id"] for c in cases if c.get("label_status") != "verified"]
+    if unverified and not args.allow_unverified:
+        print(f"{len(unverified)} of {len(cases)} labels are unverified "
+              f"(e.g. {', '.join(unverified[:5])}). Check them by hand and set "
+              '"label_status": "verified", or pass --allow-unverified for a dry run.')
+        return 2
+    if args.limit:
+        cases = cases[: args.limit]
+
+    meta = {
+        "model": os.getenv("LLM_MODEL", "gpt-4o-mini"),
+        "base_url": os.getenv("LLM_BASE_URL", "https://api.openai.com/v1"),
+        "cases": len(cases),
+        "dry_run": bool(unverified),
+        "run_at": datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),
+    }
+    rows = asyncio.run(evaluate(cases, args.systems))
+    summary = {s: score(r) for s, r in rows.items()}
+
+    RESULTS.mkdir(exist_ok=True)
+    stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+    tag = "dryrun-" if meta["dry_run"] else ""
+    safe_model = meta["model"].replace("/", "_")
+    (RESULTS / f"{tag}{safe_model}-{stamp}.json").write_text(
+        json.dumps({"meta": meta, "summary": summary, "rows": rows}, indent=2))
+    md = to_markdown(summary, meta)
+    (RESULTS / f"{tag}{safe_model}-{stamp}.md").write_text(md)
+    print("\n" + md)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
