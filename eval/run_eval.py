@@ -57,6 +57,10 @@ CASES = HERE / "cases.jsonl"
 RESULTS = HERE / "results"
 SYSTEMS = ("plain_llm", "naive_rag", "pipeline_rules_decide", "pipeline")
 DECIDED = {"Compliant", "Non-Compliant"}
+# Reasons that mean the LLM call failed, not that the model judged the
+# clause. The pipeline catches LLM errors itself and returns Needs Review
+# with the second prefix, so both must count as errors.
+ERROR_PREFIXES = ("evaluation error:", "Compliance evaluation failed")
 
 NO_TEXT_NOTE = (
     "[No regulation text is provided. Rely on your own knowledge of {citation}. "
@@ -163,7 +167,7 @@ async def evaluate(cases: list[dict], systems: list[str]) -> dict[str, list[dict
                 "id": case["id"], "expected": case["expected"], "predicted": result.status,
                 "confidence": result.confidence, "n_spans": len(result.evidence),
                 "n_ungrounded": len(ungrounded), "ungrounded": ungrounded,
-                "error": result.reason.startswith("evaluation error:"),
+                "error": result.reason.startswith(ERROR_PREFIXES),
                 "reason": result.reason[:300], "latency_s": round(latency, 3),
             })
             print(f"  [{system}] {case['id']}: expected={case['expected']:<13} "

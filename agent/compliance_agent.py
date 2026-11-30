@@ -430,6 +430,10 @@ def _post_with_retries(
             continue
         except httpx.HTTPError as exc:
             raise RuntimeError(f"LLM API request failed: {exc}") from exc
+        if resp.status_code == 429 and "quota" in resp.text.lower():
+            # Quota exhausted (e.g. a daily free-tier cap): waiting a few
+            # seconds will not help, so fail fast instead of retrying.
+            raise RuntimeError(f"LLM API returned status 429: {resp.text[:200]}")
         if resp.status_code in _RETRYABLE_STATUS:
             last = RuntimeError(f"LLM API returned status {resp.status_code}: {resp.text[:200]}")
             continue

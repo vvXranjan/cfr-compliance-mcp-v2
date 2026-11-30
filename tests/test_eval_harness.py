@@ -92,3 +92,17 @@ def test_draft_cases_file_is_well_formed() -> None:
     assert len({r["id"] for r in rows}) == 35
     assert all(r["expected"] in {"Compliant", "Non-Compliant", "Needs Review"} for r in rows)
     assert all(r["label_status"] == "unverified" for r in rows)
+
+
+@pytest.mark.asyncio
+async def test_pipeline_llm_failure_counts_as_error_not_correct(monkeypatch) -> None:
+    # A failed LLM call inside the pipeline yields "Needs Review"; with a
+    # Needs Review label that must still score as an error, not a hit.
+    def boom(**kw):
+        raise RuntimeError("LLM API returned status 429: quota")
+    monkeypatch.setattr(compliance_pipeline, "evaluate_compliance", boom)
+    rows = await run_eval.evaluate([_case(1, label="Needs Review")], ["pipeline"])
+    row = rows["pipeline"][0]
+    assert row["predicted"] == "Needs Review" and row["error"] is True
+    s = run_eval.score(rows["pipeline"])
+    assert s["correct"] == 0 and s["errors"] == 1
