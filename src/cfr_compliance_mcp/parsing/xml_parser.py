@@ -92,6 +92,26 @@ _INTERNAL_WHITESPACE = re.compile(r"\s+")
 # too, without having to re-parse the clean text to find it).
 _HEADING_TAG = "HEAD"
 
+# Inline (character-level) eCFR tags. Their text -- and, crucially, the
+# text that FOLLOWS them (ElementTree `.tail`) -- belongs to the enclosing
+# block. Reading only `elem.text` per element silently dropped everything
+# after an inline tag, e.g. "(a) <I>Basic requirement.</I> (1) Within eight
+# (8) hours ..." lost the entire (1) requirement.
+_INLINE_TAGS = frozenset({"I", "E", "B", "SU", "SUB", "SUP", "FTREF", "AC", "BOLD", "ITALIC"})
+
+
+def _block_text(elem: ET.Element) -> str:
+    """Return the text of a block element in document order: its own text,
+    the full text of inline children, and the tail text after every child.
+    Text of nested *block* children is not included here (they are emitted
+    as their own lines), but the text following them is."""
+    parts: list[str] = [elem.text or ""]
+    for child in elem:
+        if child.tag in _INLINE_TAGS:
+            parts.append("".join(child.itertext()))
+        parts.append(child.tail or "")
+    return _INTERNAL_WHITESPACE.sub(" ", "".join(parts)).strip()
+
 # eCFR's documented node-type attribute values for the two node kinds
 # this module ever needs to locate directly (PARTs and SECTIONs).
 # NOT live-verified this session -- see module docstring.
@@ -187,8 +207,12 @@ def _iter_text_blocks(raw_xml: str) -> Iterator[tuple[str, str]]:
     """
     try:
         for _event, elem in ET.iterparse(io.StringIO(raw_xml), events=("end",)):
-            if elem.text and elem.text.strip():
-                collapsed = _INTERNAL_WHITESPACE.sub(" ", elem.text.strip())
+            if elem.tag in _INLINE_TAGS:
+                # Keep inline elements intact until their enclosing block
+                # ends; clearing them now would erase their text and tail.
+                continue
+            collapsed = _block_text(elem)
+            if collapsed:
                 yield elem.tag, collapsed
             # Free this element's text/children/attributes now that
             # we've extracted what we need. Ancestors keep a (now-empty)
@@ -368,9 +392,10 @@ def _extract_text_from_node(elem: ET.Element) -> tuple[str, str | None]:
     own_heading: str | None = None
 
     for sub in elem.iter():
-        text = sub.text
-        if text and text.strip():
-            collapsed = _INTERNAL_WHITESPACE.sub(" ", text.strip())
+        if sub.tag in _INLINE_TAGS:
+            continue  # included in the enclosing block's text
+        collapsed = _block_text(sub)
+        if collapsed:
             if sub.tag == _HEADING_TAG:
                 if own_heading is None:
                     own_heading = collapsed

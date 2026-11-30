@@ -12,8 +12,15 @@ uv run python -m eval.fetch_cfr_text      # writes eval/cases.jsonl
 ## 2. Verify every label by hand (the important part)
 `cases_draft.jsonl` holds 35 draft cases across 7 CFR sections (HIPAA, FAR,
 OSHA, Part 11, Uniform Guidance, FTC Safeguards). The drafted labels
-were written **without** the regulation text in hand. For each row in
-`eval/cases.jsonl`:
+were written **without** the regulation text in hand. The fastest way is the
+review tool, which shows each clause next to the most relevant regulation
+lines and saves after every key press:
+
+```bash
+uv run python -m eval.review_labels
+```
+
+What to decide for each row in `eval/cases.jsonl`:
 
 1. Read `cfr_text` and find the sentence the clause relates to.
 2. Decide: `Compliant`, `Non-Compliant`, or `Needs Review` (the clause is

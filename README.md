@@ -243,7 +243,7 @@ uv run pytest tests/test_live_llm_integration.py
 uv run ruff check .
 ```
 
-Current validation: **304 offline tests** (all passing), plus 9 PostgreSQL
+Current validation: **312 offline tests** (all passing), plus 9 PostgreSQL
 integration tests and 6 live LLM tests that skip cleanly when no database or
 API key is configured.
 

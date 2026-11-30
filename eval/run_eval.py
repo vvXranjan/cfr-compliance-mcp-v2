@@ -205,7 +205,7 @@ def main(argv: list[str] | None = None) -> int:
                     help="dry run even if some labels are not verified")
     args = ap.parse_args(argv)
 
-    cases = load_cases(args.cases)
+    cases = [c for c in load_cases(args.cases) if c.get("label_status") != "excluded"]
     missing = [c["id"] for c in cases if not c.get("cfr_text")]
     if missing:
         print(f"{len(missing)} case(s) have no cfr_text; "

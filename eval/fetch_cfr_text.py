@@ -6,8 +6,8 @@ client and parser, and writes eval/cases.jsonl with `cfr_text`,
 `cfr_date` and `cfr_citation` added.
 
 Labels are carried over untouched. If eval/cases.jsonl already exists,
-any case you have already marked `"label_status": "verified"` keeps
-your label and notes -- only the regulation text is refreshed.
+any case you have already verified or excluded (see review_labels.py)
+keeps your decision and notes -- only the regulation text is refreshed.
 
 Usage (needs normal internet access to www.ecfr.gov):
     uv run python -m eval.fetch_cfr_text
@@ -68,7 +68,7 @@ def main() -> int:
                 "reading cfr_text yourself.\n")
         for row in drafts:
             prev = existing.get(row["id"])
-            if prev and prev.get("label_status") == "verified":
+            if prev and prev.get("label_status") in ("verified", "excluded"):
                 for k in ("expected", "notes", "label_status", "clause_text", "clause_title"):
                     row[k] = prev[k]
             row.update(texts[(row["cfr_title"], row["cfr_part"], row["cfr_section"])])
