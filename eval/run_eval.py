@@ -3,9 +3,9 @@
 Systems (all use the same LLM, configured by LLM_API_KEY / LLM_BASE_URL /
 LLM_MODEL):
 
-  A  plain_llm   The model gets the clause and only the citation. It must
-                 recall the regulation itself. Shows what happens without
-                 retrieval.
+  A  plain_llm   The model gets the clause and only the citation, with its
+                 own prompt asking it to judge and quote from memory. Shows
+                 what happens without retrieval (incl. invented quotes).
   B  naive_rag   The model gets the clause and the real eCFR text. Its
                  answer is accepted as-is: no rules, no verification.
   C  pipeline_rules_decide
@@ -49,7 +49,7 @@ from typing import Any
 from agent import compliance_pipeline
 from agent.compliance_pipeline import _evaluate_match
 from agent.mcp_search import CfrMatch
-from agent.models import Clause, ComplianceResult
+from agent.models import Clause, ComplianceResult, EvidencePassage
 from agent.verification_agent import span_is_grounded
 
 HERE = Path(__file__).resolve().parent
@@ -62,9 +62,14 @@ DECIDED = {"Compliant", "Non-Compliant"}
 # with the second prefix, so both must count as errors.
 ERROR_PREFIXES = ("evaluation error:", "Compliance evaluation failed")
 
-NO_TEXT_NOTE = (
-    "[No regulation text is provided. Rely on your own knowledge of {citation}. "
-    "Quote the regulation in text_span exactly as you remember it.]"
+PLAIN_SYSTEM = (
+    "You are a federal contract compliance reviewer. Judge the contract clause "
+    "against the cited CFR regulation using your own knowledge of that "
+    "regulation (no regulation text is provided). Return ONLY a JSON object "
+    "with: status (Compliant, Non-Compliant or Needs Review), confidence "
+    "(0.0-1.0), reason (short), and evidence: a list of objects with "
+    "citation and text_span, where text_span quotes the regulation as "
+    "exactly as you can recall it."
 )
 
 
@@ -82,6 +87,58 @@ def _llm(**kwargs: Any) -> ComplianceResult:
     return compliance_pipeline.evaluate_compliance(**kwargs)
 
 
+def _plain_llm(clause: Clause, citation: str, case: dict) -> ComplianceResult:
+    """Baseline A: the model answers from memory with its own prompt.
+
+    It deliberately does not reuse the pipeline's system prompt, which tells
+    the model to refuse when no regulation text is given -- that made this
+    baseline answer Needs Review for every clause and measure nothing."""
+    from agent import compliance_agent as ca
+
+    api_key = ca._llm_api_key()
+    if not api_key:
+        raise RuntimeError("No LLM API key configured")
+    payload: dict[str, Any] = {
+        "model": ca._llm_model(),
+        "messages": [
+            {"role": "system", "content": PLAIN_SYSTEM},
+            {"role": "user", "content": (
+                f"Regulation: {citation}\nClause title: {clause.title}\n"
+                f"Clause text: {clause.text}"
+            )},
+        ],
+        "temperature": 0,
+        "response_format": {"type": "json_object"},
+    }
+    effort = os.getenv("LLM_REASONING_EFFORT", "").strip()
+    if effort:
+        payload["reasoning_effort"] = effort
+    data = ca._post_with_retries(
+        f"{ca._llm_base_url()}/chat/completions",
+        {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        payload, ca._llm_timeout_s(),
+    )
+    parsed = json.loads(data["choices"][0]["message"]["content"])
+    status = {
+        "compliant": "Compliant", "non-compliant": "Non-Compliant",
+        "noncompliant": "Non-Compliant", "needs review": "Needs Review",
+    }.get(str(parsed.get("status", "")).strip().lower(), "Needs Review")
+    evidence = []
+    for ev in parsed.get("evidence") or []:
+        if isinstance(ev, dict) and str(ev.get("text_span", "")).strip():
+            evidence.append(EvidencePassage(
+                title=int(case["cfr_title"]), part=str(case["cfr_part"]),
+                section=str(case["cfr_section"]),
+                text_span=str(ev["text_span"]), citation=str(ev.get("citation") or citation),
+            ))
+    conf = parsed.get("confidence")
+    return ComplianceResult(
+        clause_title=clause.title, clause_id=clause.clause_id, status=status,
+        confidence=max(0.0, min(1.0, float(conf))) if isinstance(conf, (int, float)) else 0.0,
+        reason=str(parsed.get("reason") or "no reason given"), evidence=evidence,
+    )
+
+
 def _error_result(clause: Clause, exc: Exception) -> ComplianceResult:
     return ComplianceResult(
         clause_title=clause.title, clause_id=clause.clause_id, status="Needs Review",
@@ -95,10 +152,7 @@ async def run_one(system: str, case: dict) -> tuple[ComplianceResult, float]:
     start = time.perf_counter()
     try:
         if system == "plain_llm":
-            result = await asyncio.to_thread(
-                _llm, clause_title=clause.title, clause_text=clause.text,
-                cfr_citation=citation, cfr_text=NO_TEXT_NOTE.format(citation=citation),
-            )
+            result = await asyncio.to_thread(_plain_llm, clause, citation, case)
         elif system == "naive_rag":
             result = await asyncio.to_thread(
                 _llm, clause_title=clause.title, clause_text=clause.text,

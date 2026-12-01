@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from typing import Any
 
@@ -407,26 +408,47 @@ def _llm_base_url() -> str:
 
 
 _RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+_TRY_AGAIN_IN = re.compile(r"try again in\s+(?:(\d+)m)?\s*([\d.]+)s", re.IGNORECASE)
+
+
+def _retry_wait_s(resp: Any, attempt: int) -> float:
+    """Seconds to wait before the next attempt. Honours a Retry-After
+    header or a 'try again in 1m2.5s' hint (per-minute rate limits), else
+    exponential backoff. Capped at 90s."""
+    headers = getattr(resp, "headers", None) or {}
+    hint = headers.get("retry-after") if hasattr(headers, "get") else None
+    try:
+        if hint is not None:
+            return min(90.0, float(hint) + 0.5)
+    except ValueError:
+        pass
+    m = _TRY_AGAIN_IN.search(getattr(resp, "text", "") or "")
+    if m:
+        return min(90.0, int(m.group(1) or 0) * 60 + float(m.group(2)) + 0.5)
+    return min(30.0, 2.0 ** attempt)
 
 
 def _post_with_retries(
     url: str, headers: dict[str, str], payload: dict[str, Any], timeout_s: float
 ) -> dict[str, Any]:
     """POST to the LLM endpoint, retrying overload/rate-limit errors and
-    timeouts with exponential backoff (LLM_MAX_RETRIES, default 3)."""
+    timeouts (LLM_MAX_RETRIES, default 5). Waits as long as the server
+    asks via Retry-After / "try again in" hints, else backs off exponentially."""
     try:
-        retries = max(0, int(os.getenv("LLM_MAX_RETRIES", "3")))
+        retries = max(0, int(os.getenv("LLM_MAX_RETRIES", "5")))
     except ValueError:
-        retries = 3
+        retries = 5
     last: Exception | None = None
+    wait = 0.0
     for attempt in range(retries + 1):
         if attempt:
-            time.sleep(min(30.0, 2.0 ** attempt))
+            time.sleep(wait)
         try:
             with httpx.Client(timeout=timeout_s) as client:
                 resp = client.post(url, headers=headers, json=payload, timeout=timeout_s)
         except httpx.TimeoutException as exc:
             last = RuntimeError(f"LLM API request failed: {exc}")
+            wait = min(30.0, 2.0 ** (attempt + 1))
             continue
         except httpx.HTTPError as exc:
             raise RuntimeError(f"LLM API request failed: {exc}") from exc
@@ -436,6 +458,7 @@ def _post_with_retries(
             raise RuntimeError(f"LLM API returned status 429: {resp.text[:200]}")
         if resp.status_code in _RETRYABLE_STATUS:
             last = RuntimeError(f"LLM API returned status {resp.status_code}: {resp.text[:200]}")
+            wait = _retry_wait_s(resp, attempt + 1)
             continue
         if resp.status_code != 200:
             raise RuntimeError(f"LLM API returned status {resp.status_code}: {resp.text[:200]}")

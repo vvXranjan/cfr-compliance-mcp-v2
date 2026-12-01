@@ -9,8 +9,10 @@ from agent import compliance_agent as ca
 
 
 class _Resp:
-    def __init__(self, status: int, text: str = "", payload: dict | None = None) -> None:
+    def __init__(self, status: int, text: str = "", payload: dict | None = None,
+                 headers: dict | None = None) -> None:
         self.status_code, self.text, self._payload = status, text, payload or {}
+        self.headers = headers or {}
 
     def json(self) -> dict:
         return self._payload
@@ -30,9 +32,13 @@ def _fake_client(responses: list, calls: list):
     return C
 
 
+SLEEPS: list[float] = []
+
+
 @pytest.fixture(autouse=True)
 def _no_sleep(monkeypatch):
-    monkeypatch.setattr(ca.time, "sleep", lambda s: None)
+    SLEEPS.clear()
+    monkeypatch.setattr(ca.time, "sleep", SLEEPS.append)
     monkeypatch.setenv("LLM_MAX_RETRIES", "3")
 
 
@@ -67,3 +73,19 @@ def test_client_error_is_not_retried(monkeypatch) -> None:
     with pytest.raises(RuntimeError, match="401"):
         ca._post_with_retries("u", {}, {}, 1.0)
     assert len(calls) == 1
+
+
+def test_rate_limit_waits_as_long_as_server_asks(monkeypatch) -> None:
+    calls: list = []
+    resps = [
+        _Resp(429, "Rate limit reached ... Please try again in 1m2.5s."),
+        _Resp(429, "slow down", headers={"retry-after": "7"}),
+        _Resp(200, payload={"ok": 1}),
+    ]
+    monkeypatch.setattr(ca.httpx, "Client", _fake_client(resps, calls))
+    assert ca._post_with_retries("u", {}, {}, 1.0) == {"ok": 1}
+    assert SLEEPS == [63.0, 7.5]
+
+
+def test_rate_limit_wait_is_capped() -> None:
+    assert ca._retry_wait_s(_Resp(429, "try again in 9m0s"), 1) == 90.0

@@ -106,3 +106,25 @@ async def test_pipeline_llm_failure_counts_as_error_not_correct(monkeypatch) -> 
     assert row["predicted"] == "Needs Review" and row["error"] is True
     s = run_eval.score(rows["pipeline"])
     assert s["correct"] == 0 and s["errors"] == 1
+
+
+def test_plain_llm_uses_own_prompt_and_flags_invented_quotes(monkeypatch) -> None:
+    import json as _json
+
+    from agent import compliance_agent as ca
+    seen = {}
+
+    def fake_post(url, headers, payload, timeout_s):
+        seen["system"] = payload["messages"][0]["content"]
+        body = {"status": "Compliant", "confidence": 0.9, "reason": "from memory",
+                "evidence": [{"citation": "29 CFR 1904.39", "text_span": FAKE}]}
+        return {"choices": [{"message": {"content": _json.dumps(body)}}]}
+
+    monkeypatch.setenv("LLM_API_KEY", "test")
+    monkeypatch.setattr(ca, "_post_with_retries", fake_post)
+    import asyncio
+    rows = asyncio.run(run_eval.evaluate([_case(1)], ["plain_llm"]))
+    row = rows["plain_llm"][0]
+    assert "own knowledge" in seen["system"]
+    assert row["predicted"] == "Compliant" and row["n_ungrounded"] == 1
+    assert run_eval.score(rows["plain_llm"])["accepted_with_ungrounded_evidence"] == 1
