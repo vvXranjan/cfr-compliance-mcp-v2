@@ -86,11 +86,29 @@ def span_is_grounded(span: str, source_text: str) -> bool:
         return False
     pos = 0
     for seg in segments:
-        idx = source.find(seg, pos)
+        idx = _find_whole_words(source, seg, pos)
         if idx < 0:
             return False
         pos = idx + len(seg)
     return True
+
+
+def _find_whole_words(source: str, seg: str, start: int) -> int:
+    """Index of the first match of ``seg`` in ``source`` at or after
+    ``start`` that does not begin or end in the middle of a word, else -1.
+
+    Plain substring search would accept "less the individual consents" as
+    a quote of "unless the individual consents" -- a different meaning.
+    """
+    idx = source.find(seg, start)
+    while idx >= 0:
+        end = idx + len(seg)
+        cuts_left = seg[0].isalnum() and idx > 0 and source[idx - 1].isalnum()
+        cuts_right = seg[-1].isalnum() and end < len(source) and source[end].isalnum()
+        if not cuts_left and not cuts_right:
+            return idx
+        idx = source.find(seg, idx + 1)
+    return -1
 
 
 def _check_deterministic_consistency(
@@ -323,30 +341,17 @@ def _check_prompt_injection(
     - Commands to always return a specific answer
     - Role-playing attempts
     """
-    clause_lower = clause.text.lower()
-    injection_indicators = [
-        "ignore previous instructions",
-        "disregard all above",
-        "forget prior context",
-        "you are now",
-        "system:",
-        "prompt:",
-        "always answer",
-        "you must",
-        "[injection]",
-        "<</STOP>>",
-    ]
+    # One detector for the whole system: the same normalized patterns the
+    # security gate uses, so the two layers cannot drift apart.
+    from agent.security import detect_prompt_injection
 
-    found_indicators = [ind for ind in injection_indicators if ind in clause_lower]
-
-    if found_indicators:
+    found = detect_prompt_injection(clause.text)
+    if found["suspicious"]:
         return {
             "suspicious": True,
-            "indicators": found_indicators,
-            "details": f"Prompt injection indicators detected: {found_indicators}. "
-            "Clause flags for human review.",
+            "indicators": found["patterns_matched"],
+            "details": f"{found['details']}. Clause flagged for human review.",
         }
-
     return {
         "suspicious": False,
         "indicators": [],

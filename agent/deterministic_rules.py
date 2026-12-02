@@ -54,6 +54,17 @@ def _extract_keywords(text: str) -> list[str]:
     return [w for w in words if len(w) >= 3 and w not in STOP_WORDS]
 
 
+def _excerpt(text: str, limit: int = 200) -> str:
+    """Opening of ``text`` cut at a word boundary, so it stays a verbatim,
+    whole-word quote ("..." marks the cut). Slicing at a fixed character
+    count split the last word, which the verification step rightly treats
+    as not verbatim."""
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rsplit(None, 1)[0] if " " in text[:limit] else text[:limit]
+    return cut.rstrip() + " ..."
+
+
 def _build_citation(title: int, part: str | None, section: str | None) -> str:
     """Build a human-readable CFR citation from its components."""
     part_prefix = f" {part}" if part else ""
@@ -109,7 +120,7 @@ def rule_1_mandatory_obligation(clause: Clause, cfr_text: str, title: int) -> di
             part=None,
             section=None,
             date="",
-            text_span=cfr_text[:200] + ("..." if len(cfr_text) > 200 else ""),
+            text_span=_excerpt(cfr_text),
             citation=_build_citation(title, None, None),
         )
         return {
@@ -169,7 +180,7 @@ def rule_2_prohibited_violation(clause: Clause, cfr_text: str, title: int) -> di
             part=None,
             section=None,
             date="",
-            text_span=cfr_text[:200] + ("..." if len(cfr_text) > 200 else ""),
+            text_span=_excerpt(cfr_text),
             citation=_build_citation(title, None, None),
         )
         return {
@@ -279,7 +290,7 @@ def rule_3_specific_requirement(clause: Clause, cfr_text: str, title: int,
             part=part,
             section=section,
             date="",
-            text_span=cfr_text[:200] + ("..." if len(cfr_text) > 200 else ""),
+            text_span=_excerpt(cfr_text),
             citation=_build_citation(title, part, section),
         )
         return {
@@ -295,7 +306,7 @@ def rule_3_specific_requirement(clause: Clause, cfr_text: str, title: int,
         part=part,
         section=section,
         date="",
-        text_span=cfr_text[:200] + ("..." if len(cfr_text) > 200 else ""),
+        text_span=_excerpt(cfr_text),
         citation=_build_citation(title, part, section),
     )
     return {

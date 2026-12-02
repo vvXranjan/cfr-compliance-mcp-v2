@@ -98,7 +98,7 @@ class DeterministicLLMStub:
                     title=40,
                     part="261",
                     section="10",
-                    text_span=cfr_text[:120],
+                    text_span=" ".join(cfr_text.split()[:20]),  # whole words only
                     citation=cfr_citation,
                 )
             ],
