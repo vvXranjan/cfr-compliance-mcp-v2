@@ -37,5 +37,17 @@ export LLM_API_KEY=...  LLM_BASE_URL=...  LLM_MODEL=...
 uv run python -m eval.run_eval --limit 3 --allow-unverified   # smoke test
 uv run python -m eval.run_eval                                # real run
 ```
-Results land in `eval/results/` as JSON (every case) and Markdown (table).
+Results land in `eval/results/` as JSON (every case, including every quoted
+span) and Markdown (table).
+
+Free-tier providers cap tokens per day, so two options avoid paying twice
+for rows that are already done. Both refuse unless the earlier file used
+the same model, cases and labels, and both record in the output exactly
+which rows were re-run:
+```bash
+# Re-run only the rows that hit API errors (e.g. a daily token cap)
+uv run python -m eval.run_eval --retry-errors eval/results/<earlier>.json
+# Re-run some systems, copy the others from an earlier run
+uv run python -m eval.run_eval --systems naive_rag pipeline --base eval/results/<earlier>.json
+```
 Report the numbers exactly as produced, with the model name and date.

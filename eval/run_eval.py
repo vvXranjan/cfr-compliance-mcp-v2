@@ -221,6 +221,9 @@ async def evaluate(cases: list[dict], systems: list[str]) -> dict[str, list[dict
                 "id": case["id"], "expected": case["expected"], "predicted": result.status,
                 "confidence": result.confidence, "n_spans": len(result.evidence),
                 "n_ungrounded": len(ungrounded), "ungrounded": ungrounded,
+                # Every quoted span, so a later scoring change can be
+                # re-checked offline without new API calls.
+                "spans": [ev.text_span for ev in result.evidence],
                 "error": result.reason.startswith(ERROR_PREFIXES),
                 "reason": result.reason[:300], "latency_s": round(latency, 3),
             })
@@ -232,6 +235,25 @@ async def evaluate(cases: list[dict], systems: list[str]) -> dict[str, list[dict
     return out
 
 
+def _load_comparable(path: Path, cases: list[dict], meta: dict) -> dict | None:
+    """Load an earlier result file, or None (with a message) if its model
+    or any case/label differs from the current run -- mixing those would
+    make the combined table compare unlike things."""
+    prev = json.loads(path.read_text())
+    if prev["meta"]["model"] != meta["model"]:
+        print(f"Refusing: {path.name} used model {prev['meta']['model']!r}, "
+              f"current LLM_MODEL is {meta['model']!r}. Results would not be comparable.")
+        return None
+    by_id = {c["id"]: c for c in cases}
+    for srows in prev["rows"].values():
+        ids = {r["id"] for r in srows}
+        if ids != set(by_id) or any(by_id[r["id"]]["expected"] != r["expected"] for r in srows):
+            print(f"Refusing: cases or labels changed since {path.name}. "
+                  "Run the full eval instead.")
+            return None
+    return prev
+
+
 def _retry_errors(path: Path, cases: list[dict], meta: dict) -> dict[str, list[dict]] | None:
     """Re-run only (system, case) pairs that errored in an earlier run.
 
@@ -239,20 +261,11 @@ def _retry_errors(path: Path, cases: list[dict], meta: dict) -> dict[str, list[d
     so the merged table compares like with like. Rows that did not error
     are kept unchanged; the result records exactly which rows were redone.
     """
-    prev = json.loads(path.read_text())
-    if prev["meta"]["model"] != meta["model"]:
-        print(f"Refusing: {path.name} used model {prev['meta']['model']!r}, "
-              f"current LLM_MODEL is {meta['model']!r}. Results would not be comparable.")
+    prev = _load_comparable(path, cases, meta)
+    if prev is None:
         return None
     by_id = {c["id"]: c for c in cases}
     rows: dict[str, list[dict]] = {s: list(r) for s, r in prev["rows"].items()}
-    for srows in rows.values():
-        for r in srows:
-            case = by_id.get(r["id"])
-            if case is None or case["expected"] != r["expected"]:
-                print(f"Refusing: labels changed since {path.name} (case {r['id']}). "
-                      "Run the full eval instead.")
-                return None
     todo = {s: [r["id"] for r in srows if r["error"]] for s, srows in rows.items()}
     todo = {s: ids for s, ids in todo.items() if ids}
     if not todo:
@@ -275,6 +288,10 @@ def to_markdown(summary: dict[str, dict], meta: dict) -> str:
                  "-- re-run before publishing\n\n")
     retried = meta.get("retried")
     note = ""
+    if meta.get("rerun_systems"):
+        note = (f"Systems {', '.join(meta['rerun_systems'])} run {meta['run_at']}; other "
+                f"rows copied from {meta['base_run']} ({meta['base_run_at']}), same model "
+                "and labels.\n")
     if retried:
         n = sum(len(v) for v in retried.values())
         note = (f"Base run {meta['base_run_at']} ({meta['base_run']}); {n} row(s) that hit "
@@ -305,6 +322,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--limit", type=int, default=0, help="only the first N cases")
     ap.add_argument("--allow-unverified", action="store_true",
                     help="dry run even if some labels are not verified")
+    ap.add_argument("--base", type=Path, metavar="RESULT_JSON",
+                    help="re-run only --systems and copy every other system's rows "
+                         "from an earlier result file (same model and labels required)")
     ap.add_argument("--retry-errors", type=Path, metavar="RESULT_JSON",
                     help="re-run only the cases that hit API errors in an earlier "
                          "result file (same model required) and merge them in")
@@ -336,6 +356,18 @@ def main(argv: list[str] | None = None) -> int:
         rows = _retry_errors(args.retry_errors, cases, meta)
         if rows is None:
             return 2
+    elif args.base:
+        prev = _load_comparable(args.base, cases, meta)
+        if prev is None:
+            return 2
+        rerun = [s for s in SYSTEMS if s in args.systems]
+        rows = asyncio.run(evaluate(cases, rerun))
+        kept = {s: r for s, r in prev["rows"].items() if s not in rerun}
+        rows = {s: (rows[s] if s in rows else kept[s]) for s in SYSTEMS
+                if s in rows or s in kept}
+        meta["base_run"] = args.base.name
+        meta["base_run_at"] = prev["meta"].get("run_at")
+        meta["rerun_systems"] = rerun
     else:
         rows = asyncio.run(evaluate(cases, args.systems))
     summary = {s: score(r) for s, r in rows.items()}
