@@ -243,9 +243,25 @@ uv run pytest tests/test_live_llm_integration.py
 uv run ruff check .
 ```
 
-Current validation: **322 offline tests** (all passing), plus 9 PostgreSQL
+Current validation: **408 offline tests** (all passing), plus 11 PostgreSQL
 integration tests and 6 live LLM tests that skip cleanly when no database or
-API key is configured.
+API key is configured. Beyond example-based tests the suite includes:
+
+- **Property-based tests** (Hypothesis) — invariants checked on thousands of
+  random inputs: any whole-word excerpt of a regulation is grounded and any
+  quote that starts mid-word or uses words not in it is not; the XML parser
+  keeps every word around inline tags; sanitizers are idempotent; scoring
+  never counts an error as correct.
+- **MCP end-to-end tests** — a real FastMCP client calls all 8 tools on the
+  real server with the eCFR API simulated at the HTTP layer: validation,
+  date resolution, caching, retries on 429/5xx, 404 and malformed-XML handling.
+- **API fuzzing** — random and hostile request bodies and path IDs must get a
+  deliberate 4xx, never a 500 or a leaked traceback.
+- **Prompt-injection corpus** — 22 attacks (plus random obfuscations: case,
+  spacing, zero-width and full-width characters) must be flagged; the 35 eval
+  clauses, 35 real regulation texts and sample contracts must not be.
+- **Concurrency** — 8 reviewers deciding the same clause at once against real
+  PostgreSQL: exactly one wins, the rest get a version conflict.
 
 ## Evaluation
 
