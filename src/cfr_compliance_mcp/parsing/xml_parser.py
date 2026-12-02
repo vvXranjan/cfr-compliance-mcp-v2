@@ -143,6 +143,10 @@ class Citation:
     url: str = field(default="")
 
     def __post_init__(self) -> None:
+        # One canonical form: "404" under part "164" is section "164.404",
+        # whichever way the caller spelled it.
+        if self.part and self.section and "." not in self.section:
+            self.section = f"{self.part}.{self.section}"
         if not self.url:
             self.url = self._build_browse_url()
 

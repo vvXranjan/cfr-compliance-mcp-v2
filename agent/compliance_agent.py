@@ -28,6 +28,7 @@ elsewhere.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import time
@@ -419,13 +420,17 @@ def _retry_wait_s(resp: Any, attempt: int) -> float:
     hint = headers.get("retry-after") if hasattr(headers, "get") else None
     try:
         if hint is not None:
-            return min(90.0, float(hint) + 0.5)
+            secs = float(hint)
+            if math.isfinite(secs) and secs >= 0:
+                return min(90.0, secs + 0.5)
     except ValueError:
-        pass
+        pass  # e.g. an HTTP-date; fall through to the other hints
     m = _TRY_AGAIN_IN.search(getattr(resp, "text", "") or "")
     if m:
-        return min(90.0, int(m.group(1) or 0) * 60 + float(m.group(2)) + 0.5)
-    return min(30.0, 2.0 ** attempt)
+        secs = int(m.group(1) or 0) * 60 + float(m.group(2))
+        if math.isfinite(secs):
+            return min(90.0, secs + 0.5)
+    return min(30.0, 2.0 ** min(attempt, 10))
 
 
 def _post_with_retries(

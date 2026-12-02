@@ -538,14 +538,17 @@ class PostgresRepository:
                 else:
                     rd_id, current_state, current_version = rd
 
-                if not validate_transition(current_state, target_state):
-                    raise ReviewStateError(
-                        f"Invalid review transition {current_state!r} -> {target_state!r}"
-                    )
+                # Version first: a reviewer who lost a race must be told the
+                # record changed under them, not that their (once valid)
+                # transition is illegal.
                 if expected_version != current_version:
                     raise ConcurrencyError(
                         f"Review version conflict: expected {expected_version}, "
                         f"current {current_version}. Refresh and retry."
+                    )
+                if not validate_transition(current_state, target_state):
+                    raise ReviewStateError(
+                        f"Invalid review transition {current_state!r} -> {target_state!r}"
                     )
 
                 new_version = current_version + 1
