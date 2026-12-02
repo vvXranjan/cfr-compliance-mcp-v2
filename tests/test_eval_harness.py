@@ -128,3 +128,37 @@ def test_plain_llm_uses_own_prompt_and_flags_invented_quotes(monkeypatch) -> Non
     assert "own knowledge" in seen["system"]
     assert row["predicted"] == "Compliant" and row["n_ungrounded"] == 1
     assert run_eval.score(rows["plain_llm"])["accepted_with_ungrounded_evidence"] == 1
+
+
+def _write_prev(tmp_path, model: str, error_ids: set[str]) -> Path:
+    rows = [{"id": f"t{i}", "expected": "Compliant",
+             "predicted": "Needs Review" if f"t{i}" in error_ids else "Compliant",
+             "confidence": 0.9, "n_spans": 0, "n_ungrounded": 0, "ungrounded": [],
+             "error": f"t{i}" in error_ids, "reason": "x", "latency_s": 1.0}
+            for i in range(3)]
+    p = tmp_path / "prev.json"
+    p.write_text(json.dumps({"meta": {"model": model, "run_at": "earlier"},
+                             "rows": {"pipeline": rows}}))
+    return p
+
+
+def test_retry_errors_reruns_only_errored_rows(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(compliance_pipeline, "evaluate_compliance", _fake_llm(REAL))
+    monkeypatch.setenv("LLM_MODEL", "m1")
+    prev = _write_prev(tmp_path, "m1", {"t1"})
+    cases = tmp_path / "cases.jsonl"
+    cases.write_text("\n".join(json.dumps(_case(i)) for i in range(3)))
+    monkeypatch.setattr(run_eval, "RESULTS", tmp_path / "results")
+    assert run_eval.main(["--cases", str(cases), "--retry-errors", str(prev)]) == 0
+    out = json.loads(next((tmp_path / "results").glob("*.json")).read_text())
+    assert out["meta"]["retried"] == {"pipeline": ["t1"]}
+    assert [r["error"] for r in out["rows"]["pipeline"]] == [False, False, False]
+    assert out["summary"]["pipeline"]["errors"] == 0
+
+
+def test_retry_errors_refuses_different_model(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("LLM_MODEL", "other")
+    prev = _write_prev(tmp_path, "m1", {"t1"})
+    cases = tmp_path / "cases.jsonl"
+    cases.write_text("\n".join(json.dumps(_case(i)) for i in range(3)))
+    assert run_eval.main(["--cases", str(cases), "--retry-errors", str(prev)]) == 2

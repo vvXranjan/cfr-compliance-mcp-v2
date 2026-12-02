@@ -232,14 +232,58 @@ async def evaluate(cases: list[dict], systems: list[str]) -> dict[str, list[dict
     return out
 
 
+def _retry_errors(path: Path, cases: list[dict], meta: dict) -> dict[str, list[dict]] | None:
+    """Re-run only (system, case) pairs that errored in an earlier run.
+
+    Refuses if the earlier run used a different model or different labels,
+    so the merged table compares like with like. Rows that did not error
+    are kept unchanged; the result records exactly which rows were redone.
+    """
+    prev = json.loads(path.read_text())
+    if prev["meta"]["model"] != meta["model"]:
+        print(f"Refusing: {path.name} used model {prev['meta']['model']!r}, "
+              f"current LLM_MODEL is {meta['model']!r}. Results would not be comparable.")
+        return None
+    by_id = {c["id"]: c for c in cases}
+    rows: dict[str, list[dict]] = {s: list(r) for s, r in prev["rows"].items()}
+    for srows in rows.values():
+        for r in srows:
+            case = by_id.get(r["id"])
+            if case is None or case["expected"] != r["expected"]:
+                print(f"Refusing: labels changed since {path.name} (case {r['id']}). "
+                      "Run the full eval instead.")
+                return None
+    todo = {s: [r["id"] for r in srows if r["error"]] for s, srows in rows.items()}
+    todo = {s: ids for s, ids in todo.items() if ids}
+    if not todo:
+        print("No errored cases to retry.")
+    for system, ids in todo.items():
+        print(f"Retrying {len(ids)} errored case(s) for {system}: {', '.join(ids)}")
+        redo = asyncio.run(evaluate([by_id[i] for i in ids], [system]))[system]
+        redo_by_id = {r["id"]: r for r in redo}
+        rows[system] = [redo_by_id.get(r["id"], r) for r in rows[system]]
+    meta["base_run"] = path.name
+    meta["base_run_at"] = prev["meta"].get("run_at")
+    meta["retried"] = todo
+    return rows
+
+
 def to_markdown(summary: dict[str, dict], meta: dict) -> str:
     head = "DRY RUN (unverified labels) -- do not publish\n\n" if meta["dry_run"] else ""
     if any(s["errors"] for s in summary.values()):
         head += ("INCOMPLETE: some cases failed with API errors (see Errors column) "
                  "-- re-run before publishing\n\n")
+    retried = meta.get("retried")
+    note = ""
+    if retried:
+        n = sum(len(v) for v in retried.values())
+        note = (f"Base run {meta['base_run_at']} ({meta['base_run']}); {n} row(s) that hit "
+                f"API errors were re-run on {meta['run_at']} with the same model and "
+                f"labels: {', '.join(f'{s}: {len(v)}' for s, v in retried.items())}.\n")
     lines = [
         f"{head}Model `{meta['model']}`, {meta['cases']} hand-labeled cases, "
         f"run {meta['run_at']}.\n",
+        note,
         "| System | Accuracy | Decided | Wrong decisions | Ungrounded quotes | "
         "Accepted w/ ungrounded quote | Errors | p50 s | p95 s |",
         "|---|---|---|---|---|---|---|---|---|",
@@ -261,6 +305,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--limit", type=int, default=0, help="only the first N cases")
     ap.add_argument("--allow-unverified", action="store_true",
                     help="dry run even if some labels are not verified")
+    ap.add_argument("--retry-errors", type=Path, metavar="RESULT_JSON",
+                    help="re-run only the cases that hit API errors in an earlier "
+                         "result file (same model required) and merge them in")
     args = ap.parse_args(argv)
 
     cases = [c for c in load_cases(args.cases) if c.get("label_status") != "excluded"]
@@ -285,7 +332,12 @@ def main(argv: list[str] | None = None) -> int:
         "dry_run": bool(unverified),
         "run_at": datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),
     }
-    rows = asyncio.run(evaluate(cases, args.systems))
+    if args.retry_errors:
+        rows = _retry_errors(args.retry_errors, cases, meta)
+        if rows is None:
+            return 2
+    else:
+        rows = asyncio.run(evaluate(cases, args.systems))
     summary = {s: score(r) for s, r in rows.items()}
 
     RESULTS.mkdir(exist_ok=True)
