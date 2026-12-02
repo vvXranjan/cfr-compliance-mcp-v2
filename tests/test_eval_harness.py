@@ -162,3 +162,31 @@ def test_retry_errors_refuses_different_model(tmp_path: Path, monkeypatch) -> No
     cases = tmp_path / "cases.jsonl"
     cases.write_text("\n".join(json.dumps(_case(i)) for i in range(3)))
     assert run_eval.main(["--cases", str(cases), "--retry-errors", str(prev)]) == 2
+
+
+def test_base_reruns_listed_systems_and_copies_the_rest(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(compliance_pipeline, "evaluate_compliance", _fake_llm(REAL))
+    monkeypatch.setenv("LLM_MODEL", "m1")
+    prev = _write_prev(tmp_path, "m1", set())
+    data = json.loads(prev.read_text())
+    data["rows"]["plain_llm"] = [dict(r, reason="kept") for r in data["rows"]["pipeline"]]
+    prev.write_text(json.dumps(data))
+    cases = tmp_path / "cases.jsonl"
+    cases.write_text("\n".join(json.dumps(_case(i)) for i in range(3)))
+    monkeypatch.setattr(run_eval, "RESULTS", tmp_path / "results")
+    assert run_eval.main(["--cases", str(cases), "--systems", "pipeline",
+                          "--base", str(prev)]) == 0
+    out = json.loads(next((tmp_path / "results").glob("*.json")).read_text())
+    assert out["meta"]["rerun_systems"] == ["pipeline"]
+    assert all(r["reason"] == "kept" for r in out["rows"]["plain_llm"])
+    assert all("spans" in r for r in out["rows"]["pipeline"])  # freshly run
+
+
+def test_base_refuses_changed_labels(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("LLM_MODEL", "m1")
+    prev = _write_prev(tmp_path, "m1", set())
+    cases = tmp_path / "cases.jsonl"
+    changed = [dict(_case(i), expected="Non-Compliant") for i in range(3)]
+    cases.write_text("\n".join(json.dumps(c) for c in changed))
+    assert run_eval.main(["--cases", str(cases), "--systems", "pipeline",
+                          "--base", str(prev)]) == 2

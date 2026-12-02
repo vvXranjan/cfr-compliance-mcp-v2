@@ -192,3 +192,52 @@ def test_summarize_aggregates(repo) -> None:
     assert m.non_compliant == 2
     assert m.needs_review == 2
     assert m.review_pending == 2
+
+
+@pytest.mark.parametrize("claimed_first", [False, True])
+def test_simultaneous_decisions_exactly_one_wins(repo, claimed_first: bool) -> None:
+    """Real race: N reviewers submit the same transition at the same
+    instant with the same expected_version. Optimistic concurrency must
+    let exactly one through and reject the rest with ConcurrencyError --
+    never a raw database error, never two winners. Covers both the
+    first-ever decision (review row created on demand) and a later one."""
+    import threading
+
+    from agent.persistence.base import ConcurrencyError
+
+    aid = new_analysis_id()
+    repo.save_report(_make_report(aid))
+    version, target = 1, "under_review"
+    if claimed_first:
+        repo.transition_review(aid, "abc12345", target_state="under_review",
+                               reason="claim", reviewer_identity="r0", expected_version=1)
+        version, target = 2, "approved"
+
+    n = 8
+    barrier = threading.Barrier(n)
+    outcomes: list[str] = []
+    lock = threading.Lock()
+
+    def worker(i: int) -> None:
+        barrier.wait()
+        try:
+            repo.transition_review(aid, "abc12345", target_state=target, reason=f"r{i}",
+                                   reviewer_identity=f"reviewer-{i}", expected_version=version)
+            res = "ok"
+        except ConcurrencyError:
+            res = "conflict"
+        except Exception as exc:  # noqa: BLE001 -- any other error is the bug
+            res = f"{type(exc).__name__}: {exc}"
+        with lock:
+            outcomes.append(res)
+
+    threads = [threading.Thread(target=worker, args=(i,)) for i in range(n)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert sorted(outcomes) == ["conflict"] * (n - 1) + ["ok"], outcomes
+    detail = repo.get_review(aid, "abc12345")
+    assert detail.version == version + 1
+    assert len(detail.events) == version  # one event per successful transition
