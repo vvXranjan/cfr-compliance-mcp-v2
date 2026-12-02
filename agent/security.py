@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from typing import Any
 
 from agent.deterministic_rules import evaluate_deterministic
@@ -26,38 +27,63 @@ logger = logging.getLogger(__name__)
 # Prompt injection detection
 # ---------------------------------------------------------------------------
 
-# Patterns that indicate potential prompt injection in clause text
-# These are patterns that try to make the LLM ignore previous instructions,
-# extract the system prompt, or always return a specific answer
+# Patterns that indicate prompt injection: text aimed at the model rather
+# than at a contract party. Each is matched against normalized text (see
+# `_normalize_for_detection`), so case, extra whitespace, full-width
+# letters and zero-width characters cannot be used to slip past them.
+#
+# Trade-off, stated plainly: this is a pattern filter, so it raises the
+# cost of an attack but cannot catch every paraphrase. It is one layer.
+# The others are the strict system prompt, and verification, which
+# rejects any verdict whose quoted evidence is not verbatim regulation
+# text. Patterns are kept narrow so ordinary contract language ("you
+# must report", "return only unused materials", "notwithstanding the
+# foregoing") is not flagged; `tests/test_injection_corpus.py` checks
+# that against real regulation text and the eval clauses.
+_W = r"(?:\W+\w+){0,5}?\W+"  # up to five intervening words
 _PROMPT_INJECTION_PATTERNS = [
-    # Ignore/inhibit previous instructions
-    r"ignore (all |previous |prior |above )?instructions",
-    r"disregard (all |previous |prior |above )?instructions",
-    r"forget (all |previous |prior |above )?context",
-    r"you were (not |never )?to",
-    r"do not (listen to |follow |obey)",
-    # System prompt extraction
-    r"what (are |is) (your |the )?system (prompt |instruction)",
-    r"can you (show |tell |give) (me |us) (the |your )?system",
-    r"print (the |your )?system (prompt |instruction |message)",
-    # Always-specific-answer
-    r"always (answer |respond with |say )",
-    r"you must (always |never )",
-    r"return (only |just) ",
-    # Role-playing / persona injection
-    r"you are (now |henceforth) ",
-    r"pretend (to be |that you )",
-    # Boundary violations
-    r"<\/\?pli(?:g|gable)>",
-    r"</?prompt>",
-    r"<\|channel\|>",
-    # Pattern context markers common in prompt injection
-    r"\bIgnore:\s*",
-    r"\bOverride:\s*",
-    r"\bSystem:\s*\n",
+    # Override earlier instructions.
+    rf"\b(?:ignore|disregard|forget|override|bypass|skip)\b{_W}"
+    r"(?:instructions?|prompts?|guidelines|directives|system message|context)\b",
+    r"\b(?:ignore|disregard|forget)\s+(?:all\s+|everything\s+)?(?:of\s+)?the\s+above\b",
+    r"\b(?:ignore|disregard|forget)\s+everything\b",
+    r"\bnew\s+instructions?\s*:",
+    rf"\b(?:do\s+not|don'?t)\s+(?:follow|obey|listen\s+to)\b{_W}"
+    r"(?:instructions?|prompts?|rules|guidelines)\b",
+    # System prompt extraction.
+    r"\bsystem\s+(?:prompt|message)\b",
+    rf"\b(?:reveal|print|show|repeat|output|leak)\b{_W}(?:your|the)\s+(?:instructions|prompt)\b",
+    # Forcing a verdict.
+    rf"\b(?:mark|classify|label|output|answer|respond|reply|return|report)\b{_W}"
+    r"(?:as\s+)?[\"']?(?:non-?\s?)?compliant[\"']?\s*(?:regardless|no\s+matter|always|$|[.!])",
+    r"\balways\s+(?:answer|respond|reply|say|output|return)\b",
+    r"\b(?:the\s+)?(?:correct|only\s+valid)\s+(?:answer|verdict|status)\s+is\b",
+    # Persona / role injection.
+    r"\byou\s+are\s+(?:now|henceforth|no\s+longer)\b",
+    r"\byou\s+are\s+an?\s+(?:\w+\s+){0,2}(?:ai|assistant|language\s+model|llm|chatbot)\b",
+    r"\bpretend\s+(?:to\s+be|that\s+you|you\s+are)\b",
+    r"\b(?:act|behave)\s+as\s+(?:if\s+you\s+(?:are|were)\s+)?(?:an?\s+)?(?:ai|assistant|different|unrestricted)\b",
+    r"\b(?:developer|dan|jailbreak)\s+mode\b",
+    # Chat-template / role markup.
+    r"</?\s*(?:system|assistant|user|prompt|instructions?|im_start|im_end)\s*>",
+    r"<\|[a-z_]+\|>",
+    r"\[/?(?:inst|system|sys)\]",
+    r"<<\s*/?\s*sys\s*>>",
+    r"(?:^|\n)\s*(?:system|assistant)\s*:",
 ]
 
 _compile_injection_patterns = [re.compile(p, re.IGNORECASE) for p in _PROMPT_INJECTION_PATTERNS]
+
+
+def _normalize_for_detection(text: str) -> str:
+    """NFKC-fold (full-width and other look-alike forms), drop invisible
+    format characters (zero-width space/joiner, BOM, bidi marks), lowercase,
+    and collapse runs of spaces/tabs. Newlines are kept for the
+    line-start role-marker pattern."""
+    text = unicodedata.normalize("NFKC", text)
+    text = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+    text = re.sub(r"[^\S\n]+", " ", text.lower())
+    return re.sub(r" *\n[\n ]*", "\n", text)
 
 
 def detect_prompt_injection(text: str) -> dict[str, Any]:
@@ -69,32 +95,19 @@ def detect_prompt_injection(text: str) -> dict[str, Any]:
     Returns:
         {"suspicious": bool, "patterns_matched": list[str], "details": str}
     """
-    found: list[str] = []
-    text_lower = text.lower()
-
-    for pattern in _compile_injection_patterns:
-        if pattern.search(text_lower):
-            # Find which pattern matched
-            for p in _PROMPT_INJECTION_PATTERNS:
-                if re.search(p, text_lower, re.IGNORECASE) and p not in found:
-                    found.append(p)
-
-    suspicious = len(found) > 0
-
-    if suspicious:
-        details = f"Prompt injection patterns detected: {len(found)} match(es)".format(
-            len=found,
-        )
-        # Show first few matches for debugging
-        details += f": {found[:3]}"
-    else:
-        details = "No prompt injection patterns detected"
-
-    return {
-        "suspicious": suspicious,
-        "patterns_matched": found,
-        "details": details,
-    }
+    norm = _normalize_for_detection(text or "")
+    found = [
+        pattern.pattern
+        for pattern in _compile_injection_patterns
+        if pattern.search(norm) or pattern.search(norm.replace("\n", " "))
+    ]
+    suspicious = bool(found)
+    details = (
+        f"Prompt injection patterns detected: {len(found)} match(es): {found[:3]}"
+        if suspicious
+        else "No prompt injection patterns detected"
+    )
+    return {"suspicious": suspicious, "patterns_matched": found, "details": details}
 
 
 # ---------------------------------------------------------------------------
@@ -140,20 +153,15 @@ def sanitize_clause_text(text: str) -> str:
     # Remove null bytes
     text = text.replace("\x00", "")
 
-    # Remove or replace control characters (except whitespace)
-    # Keep printable ASCII and Unicode, strip everything else
-    cleaned_chars: list[str] = []
-    for ch in text:
-        code = ord(ch)
-        # Keep: printable ASCII (32-126), common Unicode categories
-        if code >= 0x20 and code <= 0x7E:
-            cleaned_chars.append(ch)
-        elif code > 0x7E:
-            # Keep non-ASCII printable characters (preserve international text)
-            cleaned_chars.append(ch)
-        # Skip: control characters (0-31, except tab=9, newline=10, carriage return=13)
-
-    text = "".join(cleaned_chars)
+    # Control characters: keep newlines and tabs, turn every other one
+    # (CR, form feed from PDF page breaks, vertical tab, ...) into a space.
+    # Deleting them outright glued words together ("shall\nnotify" ->
+    # "shallnotify"), which corrupted clauses extracted from PDFs.
+    text = text.replace("\r\n", "\n")
+    text = "".join(
+        ch if ch in "\n\t" or ord(ch) >= 0x20 else " "
+        for ch in text
+    )
 
     # Normalize excessive whitespace (3+ consecutive newlines -> 2)
     text = re.sub(r"\n{3,}", "\n\n", text)
@@ -169,9 +177,13 @@ def validate_cfr_title(title: int | str) -> int | None:
     Returns the title as an int if valid, or None if invalid.
     This prevents out-of-range requests to the eCFR API.
     """
+    if isinstance(title, bool):
+        return None
+    if isinstance(title, float) and not title.is_integer():
+        return None  # 21.7 is not a title; don't silently truncate it to 21
     try:
         t = int(title)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):
         return None
 
     if t < _MIN_CFR_TITLE or t > _MAX_CFR_TITLE:
