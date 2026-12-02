@@ -249,12 +249,46 @@ API key is configured.
 
 ## Evaluation
 
-`eval/` compares three approaches on hand-labeled clauses with real eCFR
-text: a plain LLM (no retrieval), naive RAG (retrieval, no checks) and this
-pipeline. It reports accuracy, wrong decisions, and how many quoted
-"evidence" spans do not actually appear in the regulation. See
-[`eval/README.md`](eval/README.md). Results are published only from
-human-verified labels.
+`eval/` compares four systems on **35 hand-labeled clauses** across 7 CFR
+sections (HIPAA breach notice and privacy admin, FAR basic safeguarding, OSHA
+reporting, Part 11 electronic records, Uniform Guidance record retention, GLBA
+Safeguards Rule), each scored against the real eCFR text. Labels are
+human-verified (15 Compliant, 16 Non-Compliant, 4 Needs Review). Method and
+how to re-run: [`eval/README.md`](eval/README.md).
+
+**Results** — model `openai/gpt-oss-120b` (Groq), run 1–2 Dec 2026.
+Raw output: [`eval/results/openai_gpt-oss-120b-20261202-071645.md`](eval/results/openai_gpt-oss-120b-20261202-071645.md).
+
+| System | Accuracy | Wrong decisions | Quotes not in the regulation | Accepted with a fake quote | Errors |
+|---|---|---|---|---|---|
+| Plain LLM (no retrieval) | 30/35 (86%) | 5 | 41 / 41 | 35 | 0 |
+| Naive RAG (retrieval, no checks) | 30/35 (86%) | 5 | 2 / 42 | 2 | 0 |
+| Rules decide (no LLM) | 16/35 (46%) | 19 | 0 / 35 | 0 | 0 |
+| **This pipeline** | 29/35 (83%) | **4** | 3 / 42 | **0** | 0 |
+
+What it shows:
+
+- **Accuracy alone hides the risk.** The plain LLM gets 86% of verdicts
+  right, but every one of its 41 "quotes" from the regulation is invented.
+  A reviewer checking its citations would find nothing to stand on.
+- **Retrieval fixes most of that; verification closes the gap.** Naive RAG
+  still let 2 answers through with fabricated quotes. The pipeline checks
+  every quoted span against the retrieved text and accepted **zero** answers
+  built on a fake quote. Both answers naive RAG accepted on a made-up quote
+  (c003, c016) were caught and sent to human review instead.
+- **Fewest wrong decisions.** 4 vs 5 for both LLM baselines. The cost is
+  3 clauses routed to `Needs Review` (32 of 35 decided).
+- **Hard-coded rules should not decide.** Letting the deterministic rules
+  issue verdicts was wrong on 19 of 35. That result is why rules are now
+  advisory signals only.
+
+Limits, stated plainly: 35 cases and one model is a small benchmark, so a
+1-case difference is not significant. All LLM systems miss the same hard
+cases (c004, c010, c020, c028), which points to the model, not the pipeline.
+Pipeline p95 latency (264 s) reflects free-tier rate-limit waits, not
+compute; the median case took 16 s. 13 pipeline rows hit the provider's
+daily token cap and were re-run the next day with the same model and labels
+(`--retry-errors`); the result file records exactly which rows.
 
 ## Project Structure
 
@@ -319,7 +353,7 @@ OpenAI-compatible LLM, verification, advisory memory
 - Authenticated reviewer identities and role-based access control
 - Production observability and richer audit reporting
 - Background job processing for long-running evaluations
-- A broader, versioned compliance benchmark suite
+- A larger benchmark (100+ cases) and runs across several models
 - Multi-node deployment support
 
 ---
