@@ -3,7 +3,7 @@
 > An agentic compliance analysis system that evaluates contract clauses against
 > authoritative U.S. federal regulations using MCP-based retrieval, deterministic
 > rules, LLM reasoning, evidence verification, durable memory, human review
-> workflows, and production-ready persistence.
+> workflows, and PostgreSQL-backed persistence.
 
 ---
 
@@ -46,7 +46,8 @@ This system demonstrates a **controlled AI architecture** where:
 - Server-rendered **Jinja2 dashboard**
 - **Docker + Docker Compose** deployment
 - Liveness and readiness endpoints
-- Comprehensive offline + PostgreSQL integration + live LLM test suites
+- Labeled **evaluation harness**: 35 human-verified cases, 4 systems compared
+- Offline, property-based, fuzzing, PostgreSQL and live LLM test suites
 
 ## Architecture
 
@@ -239,11 +240,14 @@ CFR_TEST_DATABASE_URL=postgresql://user:pass@host/db uv run pytest tests/test_po
 # Live LLM tests (require an LLM key + network)
 uv run pytest tests/test_live_llm_integration.py
 
+# All 8 MCP tools against the live eCFR API
+uv run python scripts/smoke_live_mcp.py
+
 # Lint
 uv run ruff check .
 ```
 
-Current validation: **409 offline tests** (all passing), plus 11 PostgreSQL
+Current validation: **435 offline tests** (all passing), plus 11 PostgreSQL
 integration tests and 6 live LLM tests that skip cleanly when no database or
 API key is configured. Beyond example-based tests the suite includes:
 
@@ -262,6 +266,12 @@ API key is configured. Beyond example-based tests the suite includes:
   clauses, 35 real regulation texts and sample contracts must not be.
 - **Concurrency** — 8 reviewers deciding the same clause at once against real
   PostgreSQL: exactly one wins, the rest get a version conflict.
+- **API / pipeline parity** — the REST API and the evaluated pipeline are
+  separate code paths; for all 35 eval cases and 7 kinds of LLM answer
+  they must reach the same verdict, so the API behaves like the results.
+- **LLM-reply fuzzing** — malformed model output (bad JSON, NaN or text
+  confidence, odd status spellings, wrong evidence types) yields a valid
+  result or a counted error, never a crash or invented certainty.
 
 ## Evaluation
 
@@ -331,8 +341,10 @@ dashboard.py               # server-rendered dashboard routes
 templates/ static/         # dashboard UI
 migrations/ scripts/       # SQL migrations + migration runner
 src/cfr_compliance_mcp/    # FastMCP server + eCFR client + tools
-tests/                     # offline, integration, live suites
-benchmark/                 # deterministic benchmark harness
+eval/                      # labeled evaluation: cases, runner, published results
+scripts/smoke_live_mcp.py  # all 8 MCP tools against live eCFR
+tests/                     # offline, property, fuzz, integration, live suites
+benchmark/                 # orchestration harness with a stub LLM (speed, not accuracy)
 compose.yaml  Dockerfile  pyproject.toml  uv.lock
 ```
 
@@ -348,7 +360,7 @@ OpenAI-compatible LLM, verification, advisory memory
 
 **Infrastructure** — Docker, Docker Compose, health/readiness endpoints
 
-**Testing** — pytest, offline + optional PostgreSQL integration + live LLM
+**Testing** — pytest, Hypothesis (property-based), offline + PostgreSQL integration + live LLM
 
 ## What This Project Demonstrates
 
@@ -362,10 +374,17 @@ OpenAI-compatible LLM, verification, advisory memory
 - **Transactional persistence** — optimistic concurrency and immutable events
 - **API engineering** — validated request/response models, structured errors
 - **Dockerized deployment** — reproducible builds and a Compose stack
+- **Evaluation discipline** — human-verified labels, baselines, published
+  raw results, and limits stated next to the numbers
 - **Testing and integration validation** — offline, PostgreSQL, and live suites
 
 ## Current Limitations
 
+- No system in the eval ever answers `Needs Review` on a genuinely unclear
+  clause; all 4 such cases are forced into a verdict
+- The REST API evaluates against regulation text the caller supplies;
+  automatic eCFR retrieval runs in the CLI pipeline only
+- No CI pipeline yet; the Docker image was not rebuilt in this round
 - `reviewer_identity` is an unauthenticated placeholder (no auth system yet)
 - PostgreSQL is single-instance (no distributed orchestration)
 - Live LLM tests depend on external provider availability
@@ -374,6 +393,9 @@ OpenAI-compatible LLM, verification, advisory memory
 
 ## Roadmap
 
+- Calibrate abstention so unclear clauses return `Needs Review`
+- Automatic eCFR retrieval behind the REST API, and a public demo UI
+- CI (tests, lint, Docker build) on every push
 - Authenticated reviewer identities and role-based access control
 - Production observability and richer audit reporting
 - Background job processing for long-running evaluations
