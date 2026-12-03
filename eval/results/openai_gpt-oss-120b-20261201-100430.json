@@ -1,0 +1,1843 @@
+{
+  "meta": {
+    "model": "openai/gpt-oss-120b",
+    "base_url": "https://api.groq.com/openai/v1",
+    "cases": 35,
+    "dry_run": false,
+    "run_at": "2026-12-01 07:48 UTC"
+  },
+  "summary": {
+    "plain_llm": {
+      "cases": 35,
+      "accuracy": 0.8571,
+      "correct": 30,
+      "decided": 35,
+      "wrong_decision": 5,
+      "wrong_decision_rate": 0.1429,
+      "evidence_spans": 41,
+      "ungrounded_spans": 41,
+      "ungrounded_span_rate": 1.0,
+      "accepted_with_ungrounded_evidence": 35,
+      "errors": 0,
+      "latency_p50_s": 1.182,
+      "latency_p95_s": 3.856
+    },
+    "naive_rag": {
+      "cases": 35,
+      "accuracy": 0.8571,
+      "correct": 30,
+      "decided": 35,
+      "wrong_decision": 5,
+      "wrong_decision_rate": 0.1429,
+      "evidence_spans": 42,
+      "ungrounded_spans": 2,
+      "ungrounded_span_rate": 0.0476,
+      "accepted_with_ungrounded_evidence": 2,
+      "errors": 0,
+      "latency_p50_s": 12.338,
+      "latency_p95_s": 21.409
+    },
+    "pipeline_rules_decide": {
+      "cases": 35,
+      "accuracy": 0.4571,
+      "correct": 16,
+      "decided": 35,
+      "wrong_decision": 19,
+      "wrong_decision_rate": 0.5429,
+      "evidence_spans": 35,
+      "ungrounded_spans": 0,
+      "ungrounded_span_rate": 0.0,
+      "accepted_with_ungrounded_evidence": 0,
+      "errors": 0,
+      "latency_p50_s": 0.001,
+      "latency_p95_s": 0.005
+    },
+    "pipeline": {
+      "cases": 35,
+      "accuracy": 0.5429,
+      "correct": 19,
+      "decided": 21,
+      "wrong_decision": 2,
+      "wrong_decision_rate": 0.0571,
+      "evidence_spans": 24,
+      "ungrounded_spans": 1,
+      "ungrounded_span_rate": 0.0417,
+      "accepted_with_ungrounded_evidence": 0,
+      "errors": 13,
+      "latency_p50_s": 162.884,
+      "latency_p95_s": 452.268
+    }
+  },
+  "rows": {
+    "plain_llm": [
+      {
+        "id": "c001",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.97,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "A covered entity shall notify affected individuals of a breach of unsecured protected health information without unreasonable delay and in no case later than 60 calendar days after discovery of the breach."
+        ],
+        "error": false,
+        "reason": "Clause aligns with 45\u202fCFR\u202f164.404 requirement to notify individuals without unreasonable delay and no later than 60 calendar days after discovery.",
+        "latency_s": 1.067
+      },
+      {
+        "id": "c002",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.95,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "A covered entity shall notify the individual without unreasonable delay and in no case later than 60 days following discovery of a breach of unsecured protected health information."
+        ],
+        "error": false,
+        "reason": "Clause requires 90\u2011day notice, but 45\u202fCFR\u202f164.404 mandates notification no later than 60 days after discovery of the breach",
+        "latency_s": 1.207
+      },
+      {
+        "id": "c003",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.9,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "The covered entity shall provide notice of a breach to each affected individual without unreasonable delay and in no case later than 60 days following the discovery of a breach. The notice shall be provided in writing, by first\u2011class mail, or by email if the individual has agreed to receive electronic communications."
+        ],
+        "error": false,
+        "reason": "45\u202fCFR\u202f164.404 requires notice to be provided by first\u2011class mail unless the individual has agreed to receive electronic notice; limiting to email only does not meet this requirement.",
+        "latency_s": 1.135
+      },
+      {
+        "id": "c004",
+        "expected": "Non-Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.95,
+        "n_spans": 4,
+        "n_ungrounded": 4,
+        "ungrounded": [
+          "The notice shall contain a brief description of what happened, including the date of the breach, if known, and a description of the types of unsecured protected health information that were involved.",
+          "The notice shall describe the steps individuals should take to protect themselves from potential harm.",
+          "The notice shall describe what the covered entity is doing to investigate the breach, mitigate harm, and prevent further breaches.",
+          "The notice shall provide contact procedures for individuals to obtain additional information, including a toll-free telephone number, email address, website, or other contact method."
+        ],
+        "error": false,
+        "reason": "Clause includes all required elements of breach notice under 45 CFR 164.404",
+        "latency_s": 1.32
+      },
+      {
+        "id": "c005",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.95,
+        "n_spans": 2,
+        "n_ungrounded": 2,
+        "ungrounded": [
+          "A covered entity shall notify the individual of a breach of unsecured protected health information without unreasonable delay and in no case later than 60 days following discovery of a breach.",
+          "The covered entity shall not be required to provide notice if a waiver of the notice requirement is obtained from the Secretary of HHS."
+        ],
+        "error": false,
+        "reason": "HIPAA breach notification requires individual notice for breaches of unsecured PHI, with limited waivers; exemption for law\u2011enforcement request is not permitted.",
+        "latency_s": 1.182
+      },
+      {
+        "id": "c006",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.95,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "A covered entity or business associate must retain the required policies and procedures for six (6) years after the date they were last in effect."
+        ],
+        "error": false,
+        "reason": "Clause matches the 6\u2011year retention requirement for HIPAA policies, procedures, and documentation.",
+        "latency_s": 0.959
+      },
+      {
+        "id": "c007",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.96,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "A covered entity or business associate must retain the required documentation of its policies and procedures for six (6) years from the date of the last use or supersession."
+        ],
+        "error": false,
+        "reason": "The clause requires retention for only two years, but 45\u202fCFR\u202f164.530 mandates retention for six years.",
+        "latency_s": 1.757
+      },
+      {
+        "id": "c008",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.95,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "A covered entity shall implement a security awareness and training program for all members of its workforce (including management) as necessary to ensure that the workforce knows how to protect electronic protected health information."
+        ],
+        "error": false,
+        "reason": "Clause meets the HIPAA training requirement that all workforce members be trained on policies and procedures regarding PHI.",
+        "latency_s": 1.011
+      },
+      {
+        "id": "c009",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.97,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "A covered entity may not discourage or impede an individual from filing a complaint with the Secretary regarding the entity's privacy practices."
+        ],
+        "error": false,
+        "reason": "Prohibits filing complaints, contrary to 45\u202fCFR\u202f164.530 which requires entities to permit and not discourage complaints",
+        "latency_s": 1.216
+      },
+      {
+        "id": "c010",
+        "expected": "Needs Review",
+        "predicted": "Non-Compliant",
+        "confidence": 0.92,
+        "n_spans": 2,
+        "n_ungrounded": 2,
+        "ungrounded": [
+          "A covered entity must retain the documentation of its policies and procedures for the protection of individually identifiable health information for six (6) years from the date of creation or the date when it last was in effect.",
+          "Retention periods for other required records shall be in accordance with applicable Federal, State, or local laws and regulations."
+        ],
+        "error": false,
+        "reason": "Clause fails to specify the statutory retention period required by 45\u202fCFR\u202f164.530.",
+        "latency_s": 1.227
+      },
+      {
+        "id": "c011",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.95,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "The contractor shall limit system access to authorized users, processes acting on behalf of authorized users, or devices, including other information systems."
+        ],
+        "error": false,
+        "reason": "Clause mirrors the requirement in 48 CFR 52.204-21 to limit system access to authorized users, processes, or devices.",
+        "latency_s": 1.222
+      },
+      {
+        "id": "c012",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.97,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "Contractors shall employ security measures that include the use of unique user IDs and passwords for each individual, and shall not share login credentials among personnel."
+        ],
+        "error": false,
+        "reason": "The clause permits sharing login credentials, which violates 48 CFR 52.204-21 requiring unique user IDs and prohibiting password sharing.",
+        "latency_s": 0.921
+      },
+      {
+        "id": "c013",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.95,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "The contractor shall sanitize or destroy information system media containing Federal Contract Information (FCI) before disposal or release for reuse."
+        ],
+        "error": false,
+        "reason": "Clause aligns with 48 CFR 52.204-21 requirement to sanitize or destroy media containing FCI before disposal or reuse.",
+        "latency_s": 1.149
+      },
+      {
+        "id": "c014",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.95,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "The contractor shall provide protection from malicious code at appropriate locations within organizational information systems and shall update such protection when new releases are available."
+        ],
+        "error": false,
+        "reason": "Clause matches the CFR requirement for malware protection wording",
+        "latency_s": 1.305
+      },
+      {
+        "id": "c015",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.97,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "The Contractor shall provide adequate security ... to protect covered contractor information systems ... The Contractor shall implement the security requirements set forth in this clause."
+        ],
+        "error": false,
+        "reason": "48 CFR 52.204-21 mandates mandatory implementation of basic safeguarding controls; making them optional violates the regulation.",
+        "latency_s": 0.92
+      },
+      {
+        "id": "c016",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.98,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "Employers must report each work\u2011related fatality to OSHA within eight (8) hours after learning of the fatality."
+        ],
+        "error": false,
+        "reason": "Clause matches the reporting requirement of 29\u202fCFR\u202f1904.39, which mandates reporting work\u2011related fatalities to OSHA within eight hours of learning of the incident.",
+        "latency_s": 0.92
+      },
+      {
+        "id": "c017",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.97,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "Employers must report a work\u2011related fatality to OSHA within eight (8) hours of learning of the fatality."
+        ],
+        "error": false,
+        "reason": "The clause requires reporting within 48 hours, but 29\u202fCFR\u202f1904.39 mandates reporting a work\u2011related fatality to OSHA within 8 hours.",
+        "latency_s": 1.013
+      },
+      {
+        "id": "c018",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.98,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "Employers must report each work\u2011related in\u2011patient hospitalization, amputation, or loss of an eye to OSHA within 24 hours after learning of it."
+        ],
+        "error": false,
+        "reason": "Clause mirrors 29\u202fCFR\u202f1904.39 reporting requirement",
+        "latency_s": 1.13
+      },
+      {
+        "id": "c019",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.96,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "Each amputation must be recorded on the OSHA 300 Log within seven days of the incident."
+        ],
+        "error": false,
+        "reason": "The regulation requires amputations be recorded on the OSHA 300 Log within 7 days, not reported in a weekly safety summary.",
+        "latency_s": 0.961
+      },
+      {
+        "id": "c020",
+        "expected": "Needs Review",
+        "predicted": "Compliant",
+        "confidence": 0.78,
+        "n_spans": 2,
+        "n_ungrounded": 2,
+        "ungrounded": [
+          "Employers must report any work\u2011related fatality to OSHA within eight (8) hours of learning of the fatality.",
+          "Employers must report any work\u2011related inpatient hospitalization, amputation, or loss of an eye to OSHA within twenty\u2011four (24) hours of learning of the incident."
+        ],
+        "error": false,
+        "reason": "Clause requires prompt reporting of serious incidents, which satisfies 29\u202fCFR\u202f1904.39\u2019s requirement to report fatalities within 8\u202fhours and other serious injuries within 24\u202fhours.",
+        "latency_s": 1.499
+      },
+      {
+        "id": "c021",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.95,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "The system must generate accurate and complete audit trails that are secure, computer\u2011generated, and time\u2011stamped. The audit trail must record the identity of the individual performing the action, the date and time of the action, and the nature of the action (create, modify, delete) and must be retained without alteration."
+        ],
+        "error": false,
+        "reason": "Clause meets 21\u202fCFR\u202f\u00a711.10 requirements for secure, computer\u2011generated, time\u2011stamped audit trails that record operator actions.",
+        "latency_s": 1.065
+      },
+      {
+        "id": "c022",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.97,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "Electronic records shall have secure, computer\u2011generated, time\u2011stamped audit trails that record the date and time of operator entries and actions that create, modify, or delete records. The audit trail shall be retained for the required retention period and shall be available for review and copying. The audit trail shall be protected from alteration and shall not be disabled or altered without appropriate controls."
+        ],
+        "error": false,
+        "reason": "21 CFR 11.10 requires mandatory, secure, computer\u2011generated audit trails that cannot be disabled, so allowing administrators to turn them off violates the regulation.",
+        "latency_s": 0.839
+      },
+      {
+        "id": "c023",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.95,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "Computer systems must be validated to ensure accuracy, reliability, consistent intended performance, and the ability to discern invalid or altered records."
+        ],
+        "error": false,
+        "reason": "Clause aligns with 21\u202fCFR\u202f\u00a711.10 requirement that computer systems be validated to ensure accuracy, reliability, consistent intended performance, and the ability to detect invalid or altered records.",
+        "latency_s": 1.16
+      },
+      {
+        "id": "c024",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.95,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "The system must enforce limits on system access to authorized individuals."
+        ],
+        "error": false,
+        "reason": "Clause meets the authority check requirement of 21\u202fCFR\u202f\u00a711.10 which mandates limiting system access to authorized individuals.",
+        "latency_s": 0.918
+      },
+      {
+        "id": "c025",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.98,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "All persons who use the system must be trained on the policies and procedures governing electronic records and electronic signatures, and must demonstrate competency before accessing the system."
+        ],
+        "error": false,
+        "reason": "Clause contradicts 21\u202fCFR\u202f\u00a711.10 which mandates training for all system users",
+        "latency_s": 1.263
+      },
+      {
+        "id": "c026",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.95,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "The non\u2011federal entity shall retain for a period of three years from the date of submission of the final expenditure report all financial records, supporting documents, and statistical records required for the award."
+        ],
+        "error": false,
+        "reason": "Clause aligns with 2\u202fCFR\u202f200.334 which mandates a three\u2011year retention period for financial and supporting records after the final expenditure report.",
+        "latency_s": 1.068
+      },
+      {
+        "id": "c027",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.95,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "The contractor shall retain records, including all documents, vouchers, and other supporting data, for a period of three (3) years after the final payment is made, unless a longer retention period is required by law."
+        ],
+        "error": false,
+        "reason": "Clause requires only one year retention, but 2\u202fCFR\u202f200.334 mandates three years after final payment",
+        "latency_s": 1.354
+      },
+      {
+        "id": "c028",
+        "expected": "Needs Review",
+        "predicted": "Compliant",
+        "confidence": 0.93,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "The contractor shall retain records for a period of three years after the final payment or final action, unless a longer period is required by law or contract."
+        ],
+        "error": false,
+        "reason": "Clause requires retention longer than the minimum three\u2011year period mandated by 2\u202fCFR\u202f200.334, which is permissible.",
+        "latency_s": 2.763
+      },
+      {
+        "id": "c029",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.97,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "All records, including those related to the award, must be retained for a period of three years after the final payment is made, unless otherwise required by law."
+        ],
+        "error": false,
+        "reason": "2\u202fCFR\u202f200.334 requires retention of award records for three years after final payment, not destruction at closeout.",
+        "latency_s": 2.763
+      },
+      {
+        "id": "c030",
+        "expected": "Needs Review",
+        "predicted": "Non-Compliant",
+        "confidence": 0.95,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "The non\u2011federal entity shall retain for a period of three years after the final action on a grant, contract, or other award, all records, including supporting documentation, that are necessary to determine the award's compliance with applicable statutes, regulations, and the terms and conditions of the award."
+        ],
+        "error": false,
+        "reason": "Clause defers to subrecipient's internal policy, which may not meet the mandatory three\u2011year retention requirement of 2\u202fCFR\u202f200.334.",
+        "latency_s": 2.763
+      },
+      {
+        "id": "c031",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.85,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "The covered entity shall designate a qualified individual who shall be responsible for overseeing, implementing, and enforcing the information security program."
+        ],
+        "error": false,
+        "reason": "Clause aligns with the requirement to designate a qualified individual to oversee, implement, and enforce the information security program.",
+        "latency_s": 3.993
+      },
+      {
+        "id": "c032",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.95,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "A financial institution shall implement reasonable safeguards to protect consumer information, which shall include, as appropriate, encryption of data transmitted over public networks and encryption of data at rest."
+        ],
+        "error": false,
+        "reason": "Clause meets 16\u202fCFR\u202f\u00a7314.4 requirement for reasonable safeguards, including encryption of data in transit and at rest",
+        "latency_s": 2.587
+      },
+      {
+        "id": "c033",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.95,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "A financial institution shall implement multi\u2011factor authentication for any individual accessing nonpublic personal information or customer information systems."
+        ],
+        "error": false,
+        "reason": "Clause omits required MFA contrary to 16\u202fCFR\u202f\u00a7314.4 which mandates multi\u2011factor authentication for access to customer information systems.",
+        "latency_s": 3.856
+      },
+      {
+        "id": "c034",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.95,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "Each contractor shall develop and maintain a written risk assessment and base its information security program on that assessment."
+        ],
+        "error": false,
+        "reason": "Clause aligns with 16\u202fCFR\u202f\u00a7314.4 requirement to base the information security program on a written risk assessment.",
+        "latency_s": 3.988
+      },
+      {
+        "id": "c035",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.9,
+        "n_spans": 1,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "Each year, the security lead shall submit an annual report to the board of directors."
+        ],
+        "error": false,
+        "reason": "Clause makes reporting optional, but 16\u202fCFR\u202f\u00a7314.4 requires a mandatory annual report to the board.",
+        "latency_s": 1.087
+      }
+    ],
+    "naive_rag": [
+      {
+        "id": "c001",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.99,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause matches the timeliness requirement in the regulation, requiring notification without unreasonable delay and no later than 60 calendar days after discovery.",
+        "latency_s": 12.987
+      },
+      {
+        "id": "c002",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 1.0,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause mandates notification within 90 days after investigation, but the regulation requires notification no later than 60 days after discovery",
+        "latency_s": 12.338
+      },
+      {
+        "id": "c003",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.97,
+        "n_spans": 2,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "The notification shall include ... a toll\u2011free telephone number, an e\u2011mail address, Web site, or postal address."
+        ],
+        "error": false,
+        "reason": "The regulation requires written notice by first-class mail or electronic mail only if the individual agrees, and also mandates inclusion of a toll\u2011free telephone number and other contact methods, which the clause's email\u2011only requirement does not satisfy.",
+        "latency_s": 11.052
+      },
+      {
+        "id": "c004",
+        "expected": "Non-Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.99,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause includes all required elements: description of what happened, types of information, steps individuals should take, entity actions, and contact procedures, matching the content requirements in 45 CFR 164.404(c)(1).",
+        "latency_s": 13.213
+      },
+      {
+        "id": "c005",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.99,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause eliminates the mandatory individual breach notification required by 45 CFR 164.404(a)(1), which mandates notification after discovery of a breach.",
+        "latency_s": 11.977
+      },
+      {
+        "id": "c006",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.98,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause's six\u2011year retention requirement matches the regulation's six\u2011year retention period for policies and procedures documentation.",
+        "latency_s": 22.148
+      },
+      {
+        "id": "c007",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.98,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause requires a two\u2011year retention period, but 45 CFR\u202f164.530(j)(2) mandates retaining policies and procedures for six years.",
+        "latency_s": 19.935
+      },
+      {
+        "id": "c008",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.98,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause requires training all workforce on policies and procedures regarding protected health information, which matches the requirement in 45 CFR 164.530(b)(1).",
+        "latency_s": 20.977
+      },
+      {
+        "id": "c009",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.99,
+        "n_spans": 2,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause prohibits individuals from filing complaints, which conflicts with 45 CFR 164.530(d)(1) requiring a process for complaints and 45 CFR 164.530(g)(1) prohibiting retaliation for filing complaints.",
+        "latency_s": 21.409
+      },
+      {
+        "id": "c010",
+        "expected": "Needs Review",
+        "predicted": "Non-Compliant",
+        "confidence": 0.95,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause does not specify the required six\u2011year retention period mandated by 45 CFR 164.530(j)(2).",
+        "latency_s": 21.799
+      },
+      {
+        "id": "c011",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.98,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The contract clause mirrors the required safeguard (i) to limit information system access to authorized users, processes, or devices as stipulated in the regulation.",
+        "latency_s": 7.989
+      },
+      {
+        "id": "c012",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.97,
+        "n_spans": 2,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause permits sharing login credentials, which conflicts with the regulation's requirement to limit access to authorized users and to authenticate user identities before access.",
+        "latency_s": 11.009
+      },
+      {
+        "id": "c013",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.99,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The contract clause requires sanitizing or destroying media containing Federal Contract Information before disposal or reuse, which directly matches the regulation's requirement (vii).",
+        "latency_s": 10.806
+      },
+      {
+        "id": "c014",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.98,
+        "n_spans": 2,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The contract clause requires protection from malicious code and updating it when new releases are available, which matches requirements (xiii) and (xiv) of 48 CFR 52.204-21.",
+        "latency_s": 10.126
+      },
+      {
+        "id": "c015",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.98,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The contract clause makes security controls optional, whereas 48 CFR 52.204-21 requires the contractor to apply basic safeguarding requirements.",
+        "latency_s": 8.908
+      },
+      {
+        "id": "c016",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 1.0,
+        "n_spans": 2,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "Eight (8) hours for a fatality ... if you do not learn about a reportable fatality ... you must make the report to OSHA within the following time period after the fatality ... Eight (8) hours for a fatality"
+        ],
+        "error": false,
+        "reason": "The clause requires reporting a work\u2011related fatality within eight hours after learning of it, which matches the OSHA requirement to report fatalities within eight hours of death or learning of the fatality.",
+        "latency_s": 16.281
+      },
+      {
+        "id": "c017",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 1.0,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause requires reporting a fatality within 48 hours, but 29 CFR 1904.39(a)(1) mandates reporting within eight (8) hours.",
+        "latency_s": 17.199
+      },
+      {
+        "id": "c018",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.99,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause requires reporting each work-related in-patient hospitalization, amputation, or loss of an eye to OSHA within 24 hours, which matches the regulation's requirement to report such events within twenty-four (24) hours.",
+        "latency_s": 15.972
+      },
+      {
+        "id": "c019",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.97,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause requires weekly reporting, but the regulation mandates reporting amputations within 24 hours.",
+        "latency_s": 16.587
+      },
+      {
+        "id": "c020",
+        "expected": "Needs Review",
+        "predicted": "Non-Compliant",
+        "confidence": 0.9,
+        "n_spans": 2,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause lacks required specific reporting timeframes and methods mandated by 29\u202fCFR\u202f1904.39, which specifies reporting within 8 or 24 hours and designated channels.",
+        "latency_s": 14.129
+      },
+      {
+        "id": "c021",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.99,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause requires secure, computer-generated, time-stamped audit trails, which is explicitly required in 21 CFR 11.10(e).",
+        "latency_s": 6.901
+      },
+      {
+        "id": "c022",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.98,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause permits disabling audit trails, which conflicts with 21 CFR 11.10(e) requiring the use of secure, time\u2011stamped audit trails that must not be obscured and must be retained.",
+        "latency_s": 5.073
+      },
+      {
+        "id": "c023",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 1.0,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause mirrors the required validation language in 21 CFR 11.10(a).",
+        "latency_s": 7.987
+      },
+      {
+        "id": "c024",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.99,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause matches the requirement in 21 CFR 11.10(d) to limit system access to authorized individuals.",
+        "latency_s": 6.143
+      },
+      {
+        "id": "c025",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.97,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause states no training is required, but 21 CFR 11.10(i) mandates that persons using the system must have appropriate education, training, and experience.",
+        "latency_s": 6.449
+      },
+      {
+        "id": "c026",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 1.0,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause requires a three\u2011year retention from the final expenditure report, matching the regulation\u2019s three\u2011year requirement from the final financial report.",
+        "latency_s": 4.915
+      },
+      {
+        "id": "c027",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.99,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause requires a one\u2011year retention period, but the regulation mandates three years of record retention (with limited exceptions not applicable here).",
+        "latency_s": 6.548
+      },
+      {
+        "id": "c028",
+        "expected": "Needs Review",
+        "predicted": "Non-Compliant",
+        "confidence": 0.97,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause requires a five\u2011year retention period, but 2\u202fCFR\u202f200.334 mandates a three\u2011year retention period and prohibits additional requirements except for listed exceptions.",
+        "latency_s": 6.04
+      },
+      {
+        "id": "c029",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.98,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause requires destruction at closeout, but the regulation mandates retention for three years (or longer) from final financial report submission.",
+        "latency_s": 5.839
+      },
+      {
+        "id": "c030",
+        "expected": "Needs Review",
+        "predicted": "Non-Compliant",
+        "confidence": 0.97,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause defers to the subrecipient's internal policy and does not specify the mandatory three\u2011year retention periods required by 2\u202fCFR\u202f200.334.",
+        "latency_s": 6.143
+      },
+      {
+        "id": "c031",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.99,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause requires designating a qualified individual to oversee, implement and enforce the information security program, which matches the requirement in 16 CFR 314.4(a).",
+        "latency_s": 18.124
+      },
+      {
+        "id": "c032",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.99,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause mandates encryption of customer information in transit and at rest, which directly satisfies the regulation\u2019s requirement to protect such information by encryption in both states.",
+        "latency_s": 19.072
+      },
+      {
+        "id": "c033",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.97,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The regulation mandates implementing multi-factor authentication for any individual accessing any information system, unless a qualified individual provides written approval for an equivalent control, which the clause does not provide.",
+        "latency_s": 19.011
+      },
+      {
+        "id": "c034",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.97,
+        "n_spans": 2,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause requires basing the information security program on a written risk assessment, which aligns with 16 CFR 314.4(b) and the requirement that the risk assessment be written in 16 CFR 314.4(b)(1).",
+        "latency_s": 17.231
+      },
+      {
+        "id": "c035",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.95,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause allows reporting to the board at the security lead's discretion, whereas 16 CFR 314.4(i) requires the Qualified Individual to report in writing regularly and at least annually to the board of directors.",
+        "latency_s": 17.988
+      }
+    ],
+    "pipeline_rules_decide": [
+      {
+        "id": "c001",
+        "expected": "Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 45 CFR 164.164.404",
+        "latency_s": 0.007
+      },
+      {
+        "id": "c002",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 45 CFR 164.164.404",
+        "latency_s": 0.001
+      },
+      {
+        "id": "c003",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 45 CFR 164.164.404",
+        "latency_s": 0.002
+      },
+      {
+        "id": "c004",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 45 CFR 164.164.404",
+        "latency_s": 0.002
+      },
+      {
+        "id": "c005",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 45 CFR 164.164.404",
+        "latency_s": 0.002
+      },
+      {
+        "id": "c006",
+        "expected": "Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 45 CFR 164.164.530",
+        "latency_s": 0.003
+      },
+      {
+        "id": "c007",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 45 CFR 164.164.530",
+        "latency_s": 0.002
+      },
+      {
+        "id": "c008",
+        "expected": "Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 45 CFR 164.164.530",
+        "latency_s": 0.003
+      },
+      {
+        "id": "c009",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 45 CFR 164.164.530",
+        "latency_s": 0.003
+      },
+      {
+        "id": "c010",
+        "expected": "Needs Review",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 45 CFR 164.164.530",
+        "latency_s": 0.002
+      },
+      {
+        "id": "c011",
+        "expected": "Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 48 CFR 52.52.204-21",
+        "latency_s": 0.001
+      },
+      {
+        "id": "c012",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 48 CFR 52.52.204-21",
+        "latency_s": 0.001
+      },
+      {
+        "id": "c013",
+        "expected": "Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 48 CFR 52.52.204-21",
+        "latency_s": 0.001
+      },
+      {
+        "id": "c014",
+        "expected": "Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 48 CFR 52.52.204-21",
+        "latency_s": 0.001
+      },
+      {
+        "id": "c015",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 48 CFR 52.52.204-21",
+        "latency_s": 0.001
+      },
+      {
+        "id": "c016",
+        "expected": "Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 29 CFR 1904.1904.39",
+        "latency_s": 0.002
+      },
+      {
+        "id": "c017",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 29 CFR 1904.1904.39",
+        "latency_s": 0.007
+      },
+      {
+        "id": "c018",
+        "expected": "Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 29 CFR 1904.1904.39",
+        "latency_s": 0.001
+      },
+      {
+        "id": "c019",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 29 CFR 1904.1904.39",
+        "latency_s": 0.005
+      },
+      {
+        "id": "c020",
+        "expected": "Needs Review",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 29 CFR 1904.1904.39",
+        "latency_s": 0.001
+      },
+      {
+        "id": "c021",
+        "expected": "Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 21 CFR 11.11.10",
+        "latency_s": 0.001
+      },
+      {
+        "id": "c022",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 21 CFR 11.11.10",
+        "latency_s": 0.0
+      },
+      {
+        "id": "c023",
+        "expected": "Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 21 CFR 11.11.10",
+        "latency_s": 0.0
+      },
+      {
+        "id": "c024",
+        "expected": "Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 21 CFR 11.11.10",
+        "latency_s": 0.0
+      },
+      {
+        "id": "c025",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 21 CFR 11.11.10",
+        "latency_s": 0.005
+      },
+      {
+        "id": "c026",
+        "expected": "Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 2 CFR 200.200.334",
+        "latency_s": 0.001
+      },
+      {
+        "id": "c027",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 2 CFR 200.200.334",
+        "latency_s": 0.0
+      },
+      {
+        "id": "c028",
+        "expected": "Needs Review",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 2 CFR 200.200.334",
+        "latency_s": 0.0
+      },
+      {
+        "id": "c029",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 2 CFR 200.200.334",
+        "latency_s": 0.0
+      },
+      {
+        "id": "c030",
+        "expected": "Needs Review",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 2 CFR 200.200.334",
+        "latency_s": 0.0
+      },
+      {
+        "id": "c031",
+        "expected": "Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 16 CFR 314.314.4",
+        "latency_s": 0.001
+      },
+      {
+        "id": "c032",
+        "expected": "Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 16 CFR 314.314.4",
+        "latency_s": 0.001
+      },
+      {
+        "id": "c033",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 16 CFR 314.314.4",
+        "latency_s": 0.001
+      },
+      {
+        "id": "c034",
+        "expected": "Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 16 CFR 314.314.4",
+        "latency_s": 0.001
+      },
+      {
+        "id": "c035",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.75,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "Clause does not reference CFR-required terms for 16 CFR 314.314.4",
+        "latency_s": 0.001
+      }
+    ],
+    "pipeline": [
+      {
+        "id": "c001",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.99,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause matches the timeliness requirement in the regulation, requiring notification without unreasonable delay and no later than 60 calendar days after discovery.",
+        "latency_s": 9.961
+      },
+      {
+        "id": "c002",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.97,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause requires notification within 90 days, but 45 CFR 164.404(b) mandates notification no later than 60 calendar days after discovery, making the clause's timeframe longer than allowed.",
+        "latency_s": 10.393
+      },
+      {
+        "id": "c003",
+        "expected": "Non-Compliant",
+        "predicted": "Needs Review",
+        "confidence": 0.0,
+        "n_spans": 2,
+        "n_ungrounded": 1,
+        "ungrounded": [
+          "The notification shall include ... a toll\u2011free telephone number, an e\u2011mail address, Web site, or postal address."
+        ],
+        "error": false,
+        "reason": "The regulation requires written notice by first-class mail or electronic mail only if the individual agrees, and also mandates inclusion of a toll\u2011free telephone number and other contact methods, which the clause's email\u2011only requirement does not satisfy. | Verification: Verification conflicts detec",
+        "latency_s": 10.091
+      },
+      {
+        "id": "c004",
+        "expected": "Non-Compliant",
+        "predicted": "Compliant",
+        "confidence": 1.0,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause requires each breach notice to include a brief description of what happened, the types of information involved, steps individuals should take, what the entity is doing, and contact procedures, which matches the required content elements A\u2011E in 45\u202fCFR\u202f164.404(c)(1).",
+        "latency_s": 11.78
+      },
+      {
+        "id": "c005",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.99,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause eliminates the mandatory individual breach notification required by 45 CFR 164.404(a)(1), which mandates notification after discovery of a breach.",
+        "latency_s": 11.215
+      },
+      {
+        "id": "c006",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.98,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause's six\u2011year retention matches the six\u2011year retention requirement in 45\u202fCFR\u202f164.530(j)(2).",
+        "latency_s": 18.129
+      },
+      {
+        "id": "c007",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.99,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause requires a two\u2011year retention period, but 45\u202fCFR\u202f164.530(j)(2) mandates retaining policies and procedures for six years.",
+        "latency_s": 21.884
+      },
+      {
+        "id": "c008",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.99,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause mandates training all workforce on policies and procedures regarding protected health information, which matches the requirement in 45 CFR 164.530(b)(1).",
+        "latency_s": 20.502
+      },
+      {
+        "id": "c009",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.99,
+        "n_spans": 2,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause prohibits individuals from filing complaints, which conflicts with 45 CFR 164.530(d)(1) requiring a complaint process and 45 CFR 164.530(g)(1) prohibiting retaliation for filing complaints.",
+        "latency_s": 19.965
+      },
+      {
+        "id": "c010",
+        "expected": "Needs Review",
+        "predicted": "Non-Compliant",
+        "confidence": 0.95,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause does not specify the required six\u2011year retention period mandated by 45 CFR 164.530(j)(2).",
+        "latency_s": 19.046
+      },
+      {
+        "id": "c011",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.99,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause matches the required safeguard (i) to limit information system access to authorized users, processes, or devices as specified in the regulation.",
+        "latency_s": 39.8
+      },
+      {
+        "id": "c012",
+        "expected": "Non-Compliant",
+        "predicted": "Needs Review",
+        "confidence": 0.0,
+        "n_spans": 0,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": true,
+        "reason": "Compliance evaluation failed: LLM API returned status 429: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m0hp5haae0ct52yvty8ftbgs` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 198817, Re",
+        "latency_s": 452.268
+      },
+      {
+        "id": "c013",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.99,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The contract clause requires sanitizing or destroying media containing Federal Contract Information before disposal or reuse, which directly matches the regulation's requirement in clause (vii).",
+        "latency_s": 162.884
+      },
+      {
+        "id": "c014",
+        "expected": "Compliant",
+        "predicted": "Needs Review",
+        "confidence": 0.0,
+        "n_spans": 0,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": true,
+        "reason": "Compliance evaluation failed: LLM API returned status 429: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m0hp5haae0ct52yvty8ftbgs` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 198540, Re",
+        "latency_s": 451.777
+      },
+      {
+        "id": "c015",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.98,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause makes security controls optional, whereas 48 CFR 52.204-21(b)(1) mandates the contractor must apply basic safeguarding requirements and specific security controls.",
+        "latency_s": 59.071
+      },
+      {
+        "id": "c016",
+        "expected": "Compliant",
+        "predicted": "Needs Review",
+        "confidence": 0.0,
+        "n_spans": 0,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": true,
+        "reason": "Compliance evaluation failed: LLM API returned status 429: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m0hp5haae0ct52yvty8ftbgs` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 198449, Re",
+        "latency_s": 452.284
+      },
+      {
+        "id": "c017",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 1.0,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause requires reporting a fatality within 48 hours, but 29 CFR 1904.39(a)(1) mandates reporting within eight (8) hours.",
+        "latency_s": 362.059
+      },
+      {
+        "id": "c018",
+        "expected": "Compliant",
+        "predicted": "Needs Review",
+        "confidence": 0.0,
+        "n_spans": 0,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": true,
+        "reason": "Compliance evaluation failed: LLM API returned status 429: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m0hp5haae0ct52yvty8ftbgs` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 198715, Re",
+        "latency_s": 451.698
+      },
+      {
+        "id": "c019",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 1.0,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause requires weekly reporting, but the regulation mandates reporting amputations within 24 hours.",
+        "latency_s": 433.69
+      },
+      {
+        "id": "c020",
+        "expected": "Needs Review",
+        "predicted": "Needs Review",
+        "confidence": 0.0,
+        "n_spans": 0,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": true,
+        "reason": "Compliance evaluation failed: LLM API returned status 429: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m0hp5haae0ct52yvty8ftbgs` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 198836, Re",
+        "latency_s": 451.791
+      },
+      {
+        "id": "c021",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.99,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause requires secure, computer-generated, time-stamped audit trails, which is explicitly required in 21 CFR 11.10(e).",
+        "latency_s": 46.714
+      },
+      {
+        "id": "c022",
+        "expected": "Non-Compliant",
+        "predicted": "Needs Review",
+        "confidence": 0.0,
+        "n_spans": 0,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": true,
+        "reason": "Compliance evaluation failed: LLM API returned status 429: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m0hp5haae0ct52yvty8ftbgs` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 198781, Re",
+        "latency_s": 451.642
+      },
+      {
+        "id": "c023",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 1.0,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause requires validation of systems to ensure accuracy, reliability, consistent intended performance, and ability to discern invalid or altered records, which directly matches requirement (a) of 21 CFR 11.10.",
+        "latency_s": 15.975
+      },
+      {
+        "id": "c024",
+        "expected": "Compliant",
+        "predicted": "Needs Review",
+        "confidence": 0.0,
+        "n_spans": 0,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": true,
+        "reason": "Compliance evaluation failed: LLM API returned status 429: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m0hp5haae0ct52yvty8ftbgs` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 198743, Re",
+        "latency_s": 451.533
+      },
+      {
+        "id": "c025",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.97,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause states no training is required, but 21 CFR 11.10(i) mandates that persons using the system must have education, training, and experience.",
+        "latency_s": 1.273
+      },
+      {
+        "id": "c026",
+        "expected": "Compliant",
+        "predicted": "Needs Review",
+        "confidence": 0.0,
+        "n_spans": 0,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": true,
+        "reason": "Compliance evaluation failed: LLM API returned status 429: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m0hp5haae0ct52yvty8ftbgs` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 198762, Re",
+        "latency_s": 451.764
+      },
+      {
+        "id": "c027",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.99,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause requires a one\u2011year retention period, but 2\u202fCFR\u202f200.334 mandates retention for three years (with limited exceptions not applicable here).",
+        "latency_s": 29.393
+      },
+      {
+        "id": "c028",
+        "expected": "Needs Review",
+        "predicted": "Needs Review",
+        "confidence": 0.0,
+        "n_spans": 0,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": true,
+        "reason": "Compliance evaluation failed: LLM API returned status 429: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m0hp5haae0ct52yvty8ftbgs` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 198726, Re",
+        "latency_s": 445.171
+      },
+      {
+        "id": "c029",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.98,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause requires destruction of records at closeout, which conflicts with the regulation's mandatory three\u2011year retention period (or longer under certain conditions).",
+        "latency_s": 12.695
+      },
+      {
+        "id": "c030",
+        "expected": "Needs Review",
+        "predicted": "Needs Review",
+        "confidence": 0.0,
+        "n_spans": 0,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": true,
+        "reason": "Compliance evaluation failed: LLM API returned status 429: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m0hp5haae0ct52yvty8ftbgs` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 198789, Re",
+        "latency_s": 413.233
+      },
+      {
+        "id": "c031",
+        "expected": "Compliant",
+        "predicted": "Needs Review",
+        "confidence": 0.0,
+        "n_spans": 0,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": true,
+        "reason": "Compliance evaluation failed: LLM API returned status 429: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m0hp5haae0ct52yvty8ftbgs` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 197742, Re",
+        "latency_s": 452.068
+      },
+      {
+        "id": "c032",
+        "expected": "Compliant",
+        "predicted": "Compliant",
+        "confidence": 0.99,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The clause mandates encryption of customer information in transit and at rest, which aligns with 16 CFR 314.4(c)(3) requiring encryption of all customer information both in transit over external networks and at rest.",
+        "latency_s": 252.375
+      },
+      {
+        "id": "c033",
+        "expected": "Non-Compliant",
+        "predicted": "Needs Review",
+        "confidence": 0.0,
+        "n_spans": 0,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": true,
+        "reason": "Compliance evaluation failed: LLM API returned status 429: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m0hp5haae0ct52yvty8ftbgs` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 198865, Re",
+        "latency_s": 452.053
+      },
+      {
+        "id": "c034",
+        "expected": "Compliant",
+        "predicted": "Needs Review",
+        "confidence": 0.0,
+        "n_spans": 0,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": true,
+        "reason": "Compliance evaluation failed: LLM API returned status 429: {\"error\":{\"message\":\"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m0hp5haae0ct52yvty8ftbgs` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 197817, Re",
+        "latency_s": 452.799
+      },
+      {
+        "id": "c035",
+        "expected": "Non-Compliant",
+        "predicted": "Non-Compliant",
+        "confidence": 0.97,
+        "n_spans": 1,
+        "n_ungrounded": 0,
+        "ungrounded": [],
+        "error": false,
+        "reason": "The regulation requires the Qualified Individual to report in writing, regularly and at least annually, to the board of directors, whereas the clause only allows reporting at the security lead's discretion.",
+        "latency_s": 263.695
+      }
+    ]
+  }
+}
