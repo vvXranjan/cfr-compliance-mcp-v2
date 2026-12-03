@@ -67,9 +67,13 @@ def _excerpt(text: str, limit: int = 200) -> str:
 
 def _build_citation(title: int, part: str | None, section: str | None) -> str:
     """Build a human-readable CFR citation from its components."""
-    part_prefix = f" {part}" if part else ""
-    section_prefix = f".{section}" if section else ""
-    return f"{title} CFR{part_prefix}{section_prefix}"
+    # A section may arrive bare ("404") or already qualified ("164.404");
+    # prefixing the part to a qualified one gave "164.164.404".
+    if part and section and not section.startswith(f"{part}."):
+        return f"{title} CFR {part}.{section}"
+    if section:
+        return f"{title} CFR {section}"
+    return f"{title} CFR {part}" if part else f"{title} CFR"
 
 
 def _has_mandatory_language(text: str) -> bool:

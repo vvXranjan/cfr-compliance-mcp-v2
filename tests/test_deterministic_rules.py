@@ -7,6 +7,8 @@ rules are a reliable LLM-free alternative for clear-cut cases.
 
 from __future__ import annotations
 
+import pytest
+
 from agent.deterministic_rules import (
     _build_citation,
     _extract_keywords,
@@ -236,3 +238,16 @@ class TestAdvisoryDefault:
         c = Clause(title="Records", text="Records shall be retained for three years.")
         cfr = "§ 200.334 Financial records must be retained for a period of three years."
         assert evaluate_deterministic(c, cfr, 2, "200", "200.334").status == "Needs Review"
+
+
+@pytest.mark.parametrize("part,section,expected", [
+    ("164", "404", "45 CFR 164.404"),
+    ("164", "164.404", "45 CFR 164.404"),
+    ("164", None, "45 CFR 164"),
+    (None, "164.404", "45 CFR 164.404"),
+    (None, None, "45 CFR"),
+])
+def test_build_citation_never_doubles_the_part(part, section, expected) -> None:
+    from agent.deterministic_rules import _build_citation
+
+    assert _build_citation(45, part, section) == expected
