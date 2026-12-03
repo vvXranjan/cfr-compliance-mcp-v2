@@ -228,7 +228,7 @@ class ComplianceAgent:
             raw = choices[0].get("message", {}).get("content")
             if not isinstance(raw, str) or not raw.strip():
                 raise RuntimeError("LLM API returned an empty response")
-            parsed = json.loads(raw)
+            parsed = json.loads(_strip_code_fence(raw))
             if not isinstance(parsed, dict):
                 raise RuntimeError("LLM API response was not a JSON object")
         except (json.JSONDecodeError, RuntimeError) as exc:
@@ -245,25 +245,8 @@ class ComplianceAgent:
         parsed["clause_title"] = clause_title
         parsed["clause_id"] = _clause_id_from_text(clause_title, clause_text)
 
-        confidence = parsed.get("confidence")
-        if isinstance(confidence, (int, float)):
-            parsed["confidence"] = max(0.0, min(1.0, float(confidence)))
-
-        status = parsed.get("status")
-        if isinstance(status, str):
-            normalized = {
-                "compliant": "Compliant",
-                "non-compliant": "Non-Compliant",
-                "noncompliant": "Non-Compliant",
-                "needs review": "Needs Review",
-                "needs-review": "Needs Review",
-                "needs_review": "Needs Review",
-            }.get(status.strip().lower())
-            if normalized is not None:
-                parsed["status"] = normalized
-
-        if parsed.get("status") not in ("Compliant", "Non-Compliant", "Needs Review"):
-            parsed["status"] = "Needs Review"
+        parsed["confidence"] = _coerce_confidence(parsed.get("confidence"))
+        parsed["status"] = _normalize_status(parsed.get("status"))
 
         if not isinstance(parsed.get("reason"), str) or not parsed["reason"].strip():
             parsed["reason"] = "The LLM response omitted a reason; routed to human review."
@@ -271,8 +254,10 @@ class ComplianceAgent:
             parsed["reason"] = parsed["reason"].strip()
 
         evidence = parsed.pop("evidence", [])
+        if not isinstance(evidence, list):
+            evidence = []  # e.g. `true` or a bare string: no usable evidence
         parsed_evidence: list[Any] = []
-        for ev in evidence or []:
+        for ev in evidence:
             if isinstance(ev, dict):
                 parsed_evidence.append(self._coerce_evidence(ev))
         parsed["evidence"] = parsed_evidence
@@ -305,7 +290,7 @@ class ComplianceAgent:
         title = ev.get("title", 0)
         try:
             title_int = int(title)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             title_int = 0
 
         part = ev.get("part")
@@ -396,6 +381,50 @@ compliance.
 # Ollama's OpenAI-compatible API, a local vLLM, ...) without edits.
 #
 # Credential preference: LLM_API_KEY, then OPENAI_API_KEY.
+
+
+_FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL | re.IGNORECASE)
+
+
+def _strip_code_fence(raw: str) -> str:
+    """Some providers ignore response_format and wrap JSON in ```json fences."""
+    m = _FENCE.match(raw)
+    return m.group(1) if m else raw
+
+
+def _coerce_confidence(value: Any) -> float:
+    """Model-reported confidence as a float in [0, 1].
+
+    Anything unusable (missing, NaN, "high", a bool) becomes 0.0 -- no
+    confidence -- so a low score routes the clause to review rather than
+    the whole evaluation failing. It must never become 1.0: Python's
+    min(1.0, nan) is 1.0, which would report full certainty from NaN.
+    """
+    if isinstance(value, bool):
+        return 0.0
+    if isinstance(value, str):
+        text = value.strip()
+        scale = 100.0 if text.endswith("%") else 1.0
+        try:
+            value = float(text.rstrip("%")) / scale
+        except ValueError:
+            return 0.0
+    if not isinstance(value, (int, float)) or not math.isfinite(value):
+        return 0.0
+    return max(0.0, min(1.0, float(value)))
+
+
+def _normalize_status(value: Any) -> str:
+    """Map the model's status spelling onto the three allowed values.
+    Anything else (including "Partially compliant") is Needs Review."""
+    if not isinstance(value, str):
+        return "Needs Review"
+    key = " ".join(re.sub(r"[_\-]", " ", value).strip(" .!").lower().split())
+    if key == "compliant":
+        return "Compliant"
+    if key in ("non compliant", "noncompliant", "not compliant"):
+        return "Non-Compliant"
+    return "Needs Review"
 
 
 def _llm_api_key() -> str | None:

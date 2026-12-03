@@ -118,23 +118,22 @@ def _plain_llm(clause: Clause, citation: str, case: dict) -> ComplianceResult:
         {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
         payload, ca._llm_timeout_s(),
     )
-    parsed = json.loads(data["choices"][0]["message"]["content"])
-    status = {
-        "compliant": "Compliant", "non-compliant": "Non-Compliant",
-        "noncompliant": "Non-Compliant", "needs review": "Needs Review",
-    }.get(str(parsed.get("status", "")).strip().lower(), "Needs Review")
+    parsed = json.loads(ca._strip_code_fence(data["choices"][0]["message"]["content"]))
+    # Same parsing rules as the pipeline's agent, so baselines are not
+    # penalised (or helped) by a different reading of the model's output.
+    status = ca._normalize_status(parsed.get("status"))
+    raw_evidence = parsed.get("evidence")
     evidence = []
-    for ev in parsed.get("evidence") or []:
+    for ev in raw_evidence if isinstance(raw_evidence, list) else []:
         if isinstance(ev, dict) and str(ev.get("text_span", "")).strip():
             evidence.append(EvidencePassage(
                 title=int(case["cfr_title"]), part=str(case["cfr_part"]),
                 section=str(case["cfr_section"]),
                 text_span=str(ev["text_span"]), citation=str(ev.get("citation") or citation),
             ))
-    conf = parsed.get("confidence")
     return ComplianceResult(
         clause_title=clause.title, clause_id=clause.clause_id, status=status,
-        confidence=max(0.0, min(1.0, float(conf))) if isinstance(conf, (int, float)) else 0.0,
+        confidence=ca._coerce_confidence(parsed.get("confidence")),
         reason=str(parsed.get("reason") or "no reason given"), evidence=evidence,
     )
 
