@@ -272,39 +272,47 @@ Safeguards Rule), each scored against the real eCFR text. Labels are
 human-verified (15 Compliant, 16 Non-Compliant, 4 Needs Review). Method and
 how to re-run: [`eval/README.md`](eval/README.md).
 
-**Results** — model `openai/gpt-oss-120b` (Groq), run 1–2 Dec 2026.
-Raw output: [`eval/results/openai_gpt-oss-120b-20261202-071645.md`](eval/results/openai_gpt-oss-120b-20261202-071645.md).
+**Results** — model `openai/gpt-oss-120b` (Groq). Naive RAG and pipeline run
+3 Dec 2026; plain LLM and rules rows from 2 Dec (same model and labels).
+Raw output: [`eval/results/openai_gpt-oss-120b-20261203-051525.md`](eval/results/openai_gpt-oss-120b-20261203-051525.md).
 
 | System | Accuracy | Wrong decisions | Quotes not in the regulation | Accepted with a fake quote | Errors |
 |---|---|---|---|---|---|
 | Plain LLM (no retrieval) | 30/35 (86%) | 5 | 41 / 41 | 35 | 0 |
-| Naive RAG (retrieval, no checks) | 30/35 (86%) | 5 | 2 / 42 | 2 | 0 |
+| Naive RAG (retrieval, no checks) | 30/35 (86%) | 5 | 0 / 45 | 0 | 0 |
 | Rules decide (no LLM) | 16/35 (46%) | 19 | 0 / 35 | 0 | 0 |
-| **This pipeline** | 29/35 (83%) | **4** | 3 / 42 | **0** | 0 |
+| **This pipeline** | 30/35 (86%) | 5 | 0 / 40 | 0 | 0 |
 
 What it shows:
 
 - **Accuracy alone hides the risk.** The plain LLM gets 86% of verdicts
-  right, but every one of its 41 "quotes" from the regulation is invented.
+  right, yet every one of its 41 quotes from the regulation is invented.
   A reviewer checking its citations would find nothing to stand on.
-- **Retrieval fixes most of that; verification closes the gap.** Naive RAG
-  still let 2 answers through with fabricated quotes. The pipeline checks
-  every quoted span against the retrieved text and accepted **zero** answers
-  built on a fake quote. Both answers naive RAG accepted on a made-up quote
-  (c003, c016) were caught and sent to human review instead.
-- **Fewest wrong decisions.** 4 vs 5 for both LLM baselines. The cost is
-  3 clauses routed to `Needs Review` (32 of 35 decided).
+- **Retrieval is what removes the fabrication.** Giving the model the
+  real regulation text took invented quotes from 41/41 to 0 in this run.
+- **Verification is a safety net, and it fires rarely.** In this run the
+  pipeline and naive RAG gave identical verdicts. In an earlier run
+  (2 Dec, [`…-20261202-071645`](eval/results/openai_gpt-oss-120b-20261202-071645.md))
+  naive RAG accepted 2 answers built on quotes that are not in the
+  regulation (c003, c016, re-checked with the current verifier); the
+  pipeline caught both and sent them to human review. Its value is the
+  rare case, not the average one.
+- **Every system over-commits on unclear clauses.** None of the four
+  returned `Needs Review` on any case, and all of them missed the 4
+  clauses whose correct answer is `Needs Review`. Those are 4 of the 5
+  wrong decisions. This is the main open problem.
 - **Hard-coded rules should not decide.** Letting the deterministic rules
-  issue verdicts was wrong on 19 of 35. That result is why rules are now
-  advisory signals only.
+  issue verdicts was wrong on 19 of 35, which is why they are advisory.
 
-Limits, stated plainly: 35 cases and one model is a small benchmark, so a
-1-case difference is not significant. All LLM systems miss the same hard
-cases (c004, c010, c020, c028), which points to the model, not the pipeline.
-Pipeline p95 latency (264 s) reflects free-tier rate-limit waits, not
-compute; the median case took 16 s. 13 pipeline rows hit the provider's
-daily token cap and were re-run the next day with the same model and labels
-(`--retry-errors`); the result file records exactly which rows.
+The eval also found two bugs in the verifier itself, both fixed with
+tests: quotes matching part of a word ("less the …" inside "unless the …")
+counted as verbatim, and a non-breaking hyphen ("toll‑free") made real
+quotes look fabricated.
+
+Limits, stated plainly: 35 cases and one model is a small benchmark, and
+results vary between runs of the same model, so small differences are not
+significant. Median latency is about 10 s per clause for both retrieval
+systems (p95 about 20 s).
 
 ## Project Structure
 
