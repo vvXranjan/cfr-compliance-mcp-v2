@@ -60,7 +60,7 @@ class TestAnalyzePage:
         c, _ = client
         body = c.get("/dashboard/analyze").text
         assert "40 CFR 262.18(c)" in body
-        assert "40 CFR 263.10(a)" in body
+        assert "40 CFR 263.11(a)" in body
         assert "40 CFR 262.18(e)" in body
         assert "EPA identification number" in body
 

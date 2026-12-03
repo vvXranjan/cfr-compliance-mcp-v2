@@ -590,15 +590,18 @@ def _evaluate_clause(
 ) -> ComplianceResult:
     """Evaluate one clause through the full pipeline.
 
-    Order (deterministic where possible, LLM only as fallback):
-      1. Deterministic rule-based checking (LLM-free, fast, auditable).
+    Order:
+      1. Deterministic rules. By default they are advisory: they record
+         signals and return Needs Review, so the LLM always evaluates.
+         Only CFR_DETERMINISTIC_MODE=decisive lets a rule verdict stand
+         (the labeled eval showed that is wrong on 19 of 35 cases).
       2. Compliance Memory lookup (optional, fail-open): near-duplicate
          historical records are supplied to the LLM as labeled
          HISTORICAL_CONTEXT (DATA) only -- never a verdict reuse. The
          API path has no effective-version metadata, so exact-match
          reuse is conservatively disabled here.
-      3. If inconclusive, LLM compliance agent evaluation (only when the
-         caller supplied regulation text and an LLM is configured).
+      3. LLM compliance agent evaluation (when the caller supplied
+         regulation text and an LLM is configured).
       4. Verification agent cross-check of the LLM decision.
       5. Conflict/uncertainty routes to "Needs Review" (human review).
 

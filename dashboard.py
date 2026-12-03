@@ -141,8 +141,9 @@ async def dashboard_index(request: Request) -> HTMLResponse:
 # Analyze a clause
 # ---------------------------------------------------------------------------
 
-# Example clauses with real eCFR regulation text. ``label`` is used only as
-# the example button text; it is never presented as a prediction in the UI.
+# Example clauses with real eCFR regulation text (each cfr_text checked
+# word for word against ecfr.gov, Dec 2026). ``label`` is used only as the
+# example button text; it is never presented as a prediction in the UI.
 _ANALYZE_EXAMPLES: list[dict[str, Any]] = [
     {
         "label": "Waste hand-off",
@@ -169,7 +170,7 @@ _ANALYZE_EXAMPLES: list[dict[str, Any]] = [
             "within 90 days."
         ),
         "cfr_title": 40,
-        "cfr_citation": "40 CFR 263.10(a)",
+        "cfr_citation": "40 CFR 263.11(a)",
         "cfr_text": (
             "A transporter must not transport hazardous wastes without having "
             "received an EPA identification number from the Administrator."
