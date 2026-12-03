@@ -9,7 +9,6 @@ from __future__ import annotations
 import asyncio
 import os
 import time
-from typing import Any
 
 import pytest
 
@@ -34,11 +33,9 @@ LLM_FAILED = 0
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _build_agent(model: Any | None = None) -> ComplianceAgent:
-    """Build a ComplianceAgent with the configured live model."""
-    return ComplianceAgent(
-        model=model or None,
-    )
+def _build_agent() -> ComplianceAgent:
+    """Build a ComplianceAgent; it reads the live model from LLM_* settings."""
+    return ComplianceAgent()
 
 
 def _measure_latency(func):
