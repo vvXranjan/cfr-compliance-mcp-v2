@@ -689,9 +689,9 @@ def _evaluate_clause(
         return _api_needs_review(
             clause,
             (
-                "Deterministic rules were inconclusive and no LLM is "
-                "configured (set LLM_API_KEY or OPENAI_API_KEY). Human "
-                "review required."
+                "No LLM is configured (set LLM_API_KEY or OPENAI_API_KEY), "
+                "and deterministic rules are advisory only, so no verdict "
+                "can be issued. Human review required."
             ),
             deterministic_status=det_result.status,
         )

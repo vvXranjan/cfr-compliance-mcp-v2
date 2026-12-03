@@ -1,5 +1,7 @@
 # CFR Compliance MCP
 
+[![CI](https://github.com/vvXranjan/cfr-compliance-mcp-v2/actions/workflows/ci.yml/badge.svg)](https://github.com/vvXranjan/cfr-compliance-mcp-v2/actions/workflows/ci.yml)
+
 > An agentic compliance analysis system that evaluates contract clauses against
 > authoritative U.S. federal regulations using MCP-based retrieval, deterministic
 > rules, LLM reasoning, evidence verification, durable memory, human review
@@ -245,11 +247,16 @@ uv run python scripts/smoke_live_mcp.py
 
 # Lint
 uv run ruff check .
+
+# What CI runs: everything above, with a stubbed LLM reply for the live tests
+CFR_STUB_LLM=1 LLM_API_KEY=stub CFR_TEST_DATABASE_URL=postgresql://... uv run pytest -q
 ```
 
-Current validation: **435 offline tests** (all passing), plus 11 PostgreSQL
-integration tests and 6 live LLM tests that skip cleanly when no database or
-API key is configured. Beyond example-based tests the suite includes:
+Current validation: **452 tests**, all passing. 435 run offline with no
+services; 11 need PostgreSQL and 6 need an LLM key, and those skip cleanly
+when it is missing. CI (GitHub Actions) runs all 452 on every push, with a
+real PostgreSQL 16 service and a stubbed LLM reply, plus lint and a Docker
+build that must answer `/health`. Beyond example-based tests the suite includes:
 
 - **Property-based tests** (Hypothesis) — invariants checked on thousands of
   random inputs: any whole-word excerpt of a regulation is grounded and any
@@ -384,7 +391,6 @@ OpenAI-compatible LLM, verification, advisory memory
   clause; all 4 such cases are forced into a verdict
 - The REST API evaluates against regulation text the caller supplies;
   automatic eCFR retrieval runs in the CLI pipeline only
-- No CI pipeline yet; the Docker image was not rebuilt in this round
 - `reviewer_identity` is an unauthenticated placeholder (no auth system yet)
 - PostgreSQL is single-instance (no distributed orchestration)
 - Live LLM tests depend on external provider availability
@@ -395,7 +401,6 @@ OpenAI-compatible LLM, verification, advisory memory
 
 - Calibrate abstention so unclear clauses return `Needs Review`
 - Automatic eCFR retrieval behind the REST API, and a public demo UI
-- CI (tests, lint, Docker build) on every push
 - Authenticated reviewer identities and role-based access control
 - Production observability and richer audit reporting
 - Background job processing for long-running evaluations
