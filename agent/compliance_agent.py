@@ -1,5 +1,5 @@
 """
-Agno-based CFR compliance evaluation agent.
+LLM compliance evaluation step.
 
 This module is responsible ONLY for the final LLM-driven compliance
 evaluation step of the pipeline:
@@ -18,7 +18,9 @@ evaluation step of the pipeline:
 
 Given a contract clause and a retrieved CFR regulation, it asks the LLM
 to decide whether the clause is Compliant, Non-Compliant, or Needs
-Review, and returns a validated `ComplianceResult`.
+Review, and returns a validated `ComplianceResult`. The call is a plain
+HTTP request to any OpenAI-compatible /chat/completions endpoint (no
+agent framework), with retries and strict parsing of the reply.
 
 This module does NOT perform CFR search, query optimization, MCP tool
 calls, contract parsing, or pipeline orchestration -- those live
@@ -35,8 +37,6 @@ import time
 from typing import Any
 
 import httpx
-from agno.agent import Agent
-from agno.models.openai import OpenAIChat
 
 from .models import ComplianceResult, _clause_id_from_text
 
@@ -46,86 +46,13 @@ from .models import ComplianceResult, _clause_id_from_text
 # classify a clause against a regulation and explain why. It must never
 # invent or rewrite the clause title -- the caller already knows it and
 # will overwrite whatever the LLM returns.
-_COMPLIANCE_REVIEWER_INSTRUCTIONS = """\
-You are a federal contract compliance reviewer.
-
-Compare a contract clause against a CFR regulation and determine
-exactly one compliance status:
-
-1. Compliant -- the clause clearly satisfies the CFR requirements.
-2. Non-Compliant -- the clause conflicts with the CFR, or omits a
-   mandatory obligation.
-3. Needs Review -- the clause is related to the CFR, but there is not
-   enough evidence to confidently decide.
-
-Evaluation process:
-1. Identify the obligations imposed by the CFR regulation.
-2. Identify the obligations stated in the contract clause.
-3. Compare the two sets of obligations.
-4. Note any missing or conflicting requirements.
-5. Briefly explain the compliance risk, if any.
-
-Evidence grounding rules (MANDATORY):
-- Every `evidence` entry MUST reference ONLY the provided CFR
-  regulation, never the contract clause.
-- `title` is the integer CFR title number (e.g. 40).
-- `part` and `section` are the CFR part/section numbers (e.g. "257" and
-  "257.3").
-- `text_span` MUST be a verbatim quote from the provided regulation
-  text.
-- `citation` is the human-readable citation, e.g. "40 CFR 257.3".
-- `date` is the regulation date only if it appears in the provided
-  regulation text; otherwise use "".
-- Never invent a title, part, section, citation, or quote that does not
-  appear in the provided regulation text.
-- If you cannot ground your decision in the provided regulation text,
-  return status "Needs Review" and evidence [].
-
-Return ONLY valid JSON.
-
-Do not include markdown.
-
-Do not include explanations.
-
-Use exactly this schema:
-
-{
-  "status": "Compliant",
-  "confidence": 0.95,
-  "reason": "...",
-  "evidence": [{"title": 40, "part": "257", "section": "257.3",
-                "date": "", "text_span": "...", "citation": "40 CFR 257.3"}]
-}
-
-The application already knows the contract clause title. Do not
-infer, rename, rewrite, or otherwise modify it -- focus entirely on
-determining status, confidence, and reason.
-"""
 
 
 class ComplianceAgent:
     """
     Evaluates whether a contract clause satisfies the requirements of a
-    CFR regulation, using an LLM-backed Agno agent.
+    CFR regulation by calling the configured OpenAI-compatible LLM.
     """
-
-    def __init__(self, model: Any | None = None) -> None:
-        """
-        Args:
-            model: An Agno-compatible model instance. Defaults to the
-                configured OpenAI-compatible LLM (`LLM_API_KEY`) when not
-                provided.
-        """
-        self.agent = Agent(
-            name="CFR Compliance Reviewer",
-            model=model or OpenAIChat(
-                id=_llm_model(),
-                base_url=_llm_base_url(),
-                api_key=_llm_api_key() or None,
-            ),
-            output_schema=ComplianceResult,
-            instructions=[_COMPLIANCE_REVIEWER_INSTRUCTIONS],
-        )
 
     def evaluate(
         self,
@@ -522,7 +449,6 @@ def evaluate_compliance(
     clause_text: str,
     cfr_citation: str,
     cfr_text: str,
-    model: Any | None = None,
     historical_context: str | None = None,
 ) -> ComplianceResult:
     """
@@ -531,7 +457,7 @@ def evaluate_compliance(
     Constructs a `ComplianceAgent` and runs a single evaluation. See
     `ComplianceAgent.evaluate` for argument and return details.
     """
-    agent = ComplianceAgent(model=model)
+    agent = ComplianceAgent()
 
     return agent.evaluate(
         clause_title=clause_title,
