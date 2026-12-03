@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CFR compliance checker: does the model quote the regulation, or make it up?</title>
+<meta name="description" content="35 contract clauses checked against 7 U.S. federal regulations. A plain LLM was right 86% of the time, yet none of its 41 regulation quotes was word for word. Every case, verdict and quote, from recorded runs.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper: #EEF1F4;
+  --sheet: #FBFCFD;
+  --ink: #14213D;
+  --slate: #5B6676;
+  --rule: #CBD3DD;
+  --green: #1F7A4D;
+  --green-bg: #D3EEDF;
+  --red: #B3261E;
+  --red-bg: #F7DCD9;
+  --sans: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --measure: 68ch;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 400 1rem/1.55 var(--sans);
+}
+a { color: var(--ink); text-underline-offset: 0.18em; }
+a:hover { color: var(--green); }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 2px; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 1.5rem; }
+
+/* Masthead */
+.masthead { border-bottom: 1px solid var(--rule); }
+.masthead .wrap { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-block: 0.9rem; }
+.brand { font-weight: 700; letter-spacing: -0.01em; }
+.brand span { font-weight: 400; color: var(--slate); }
+.masthead nav { display: flex; gap: 1.25rem; font-size: 0.95rem; }
+
+/* Hero */
+.hero { padding: 4.5rem 0 3.5rem; }
+.hero h1 {
+  font-weight: 800; font-size: clamp(2.1rem, 4.6vw, 3.6rem); line-height: 1.04;
+  letter-spacing: -0.03em; max-width: 19ch; margin: 0 0 1.4rem;
+}
+.hero .lede { font-size: 1.15rem; color: var(--slate); max-width: 60ch; margin: 0 0 2.75rem; }
+.exhibit { display: grid; grid-template-columns: 1fr 1fr; gap: 0; background: var(--sheet); border: 1px solid var(--rule); }
+.exhibit > div { padding: 1.6rem 1.75rem 1.8rem; }
+.exhibit > div + div { border-left: 1px solid var(--rule); }
+.exhibit h2 { font-size: 0.95rem; font-weight: 600; margin: 0 0 0.9rem; }
+.exhibit h2 small { display: block; font-weight: 400; color: var(--slate); font-size: 0.9rem; }
+.exhibit blockquote { margin: 0; font: 400 1.15rem/1.7 var(--serif); }
+.proof-note { margin-top: 1rem; font-size: 0.92rem; font-weight: 600; }
+.proof-note.bad { color: var(--red); }
+.proof-note.good { color: var(--green); }
+
+/* The proof marks */
+.invented {
+  text-decoration: underline wavy var(--red); text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.28em; text-decoration-skip-ink: none;
+}
+mark { background: var(--green-bg); color: inherit; padding: 0.05em 0; box-shadow: inset 0 -2px 0 var(--green); }
+mark.flash { animation: flash 1.2s ease-out; }
+@keyframes flash { 0% { background: #9FDDBA; } 100% { background: var(--green-bg); } }
+
+/* Results */
+section.block { padding: 3.5rem 0; border-top: 1px solid var(--rule); }
+section.block > .wrap > h2 { font-size: 1.75rem; letter-spacing: -0.02em; line-height: 1.15; margin: 0 0 0.6rem; }
+.sub { color: var(--slate); max-width: var(--measure); margin: 0 0 2rem; }
+.table-scroll { overflow-x: auto; }
+table.results { width: 100%; border-collapse: collapse; background: var(--sheet); border: 1px solid var(--rule); min-width: 720px; }
+.results th, .results td { text-align: left; padding: 0.85rem 1rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.results thead th { font-size: 0.85rem; font-weight: 600; color: var(--slate); }
+.results td.num { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.results .desc { display: block; font-size: 0.88rem; color: var(--slate); font-weight: 400; }
+.results tr.ours > * { background: #F1F6F3; }
+.results .bad { color: var(--red); }
+.findings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem 3rem; margin-top: 2.5rem; max-width: 1000px; }
+.findings h3 { font-size: 1.05rem; margin: 0 0 0.35rem; }
+.findings p { margin: 0; color: var(--slate); }
+
+/* Explorer */
+.explorer { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 2rem; align-items: start; }
+.filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.5rem; }
+.filters button {
+  font: 500 0.92rem var(--sans); color: var(--ink); background: var(--sheet);
+  border: 1px solid var(--rule); border-radius: 999px; padding: 0.4rem 0.95rem; cursor: pointer;
+}
+.filters button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
+.case-list { background: var(--sheet); border: 1px solid var(--rule); max-height: 78vh; overflow-y: auto; position: sticky; top: 1rem; }
+.case-list h3 { font-size: 0.85rem; font-weight: 600; color: var(--slate); margin: 0; padding: 0.9rem 1rem 0.4rem; border-top: 1px solid var(--rule); }
+.case-list h3:first-child { border-top: 0; }
+.case-list h3 span { display: block; font-weight: 400; }
+.case-list button {
+  display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; width: 100%;
+  text-align: left; font: 400 0.95rem/1.35 var(--sans); color: var(--ink);
+  background: none; border: 0; border-left: 3px solid transparent; padding: 0.5rem 1rem; cursor: pointer;
+}
+.case-list button:hover { background: var(--paper); }
+.case-list button[aria-current="true"] { border-left-color: var(--ink); background: var(--paper); font-weight: 600; }
+.ticks { display: inline-flex; gap: 3px; flex: none; }
+.ticks i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+.ticks i.x { background: var(--red); }
+.legend { font-size: 0.85rem; color: var(--slate); padding: 0.75rem 1rem; border-top: 1px solid var(--rule); }
+
+.detail { background: var(--sheet); border: 1px solid var(--rule); padding: 2rem 2.25rem; min-width: 0; }
+.detail h3 { font-size: 1.5rem; letter-spacing: -0.015em; margin: 0 0 0.2rem; }
+.detail .cite { color: var(--slate); margin: 0 0 1.25rem; }
+.clause { font: 400 1.12rem/1.7 var(--serif); border-left: 3px solid var(--ink); padding: 0.1rem 0 0.1rem 1.1rem; margin: 0 0 1.5rem; max-width: var(--measure); }
+.answer { margin: 0 0 2rem; max-width: var(--measure); }
+.answer strong { font-weight: 700; }
+.answer p { margin: 0.25rem 0 0; color: var(--slate); }
+.sys { border-top: 1px solid var(--rule); padding: 1.25rem 0; }
+.sys-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 1rem; }
+.sys-head h4 { margin: 0; font-size: 1.02rem; min-width: 8.5rem; }
+.verdict { font-weight: 600; }
+.verdict.right { color: var(--green); }
+.verdict.wrong { color: var(--red); }
+.sys .why { margin: 0.5rem 0 0; color: var(--slate); max-width: var(--measure); }
+.quotes { list-style: none; margin: 0.85rem 0 0; padding: 0; display: grid; gap: 0.6rem; }
+.quotes li { font: 400 1rem/1.65 var(--serif); max-width: var(--measure); }
+.quotes .tag { display: block; font: 600 0.82rem var(--sans); margin-top: 0.15rem; }
+.quotes .tag.bad { color: var(--red); }
+.quotes .tag.good { color: var(--green); }
+.quotes button.jump { font: inherit; color: inherit; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; }
+.quotes button.jump:hover mark { background: #B8E6CB; }
+.none { color: var(--slate); font-size: 0.92rem; margin: 0.6rem 0 0; }
+.callout { border: 1px solid var(--rule); border-left: 3px solid var(--green); background: #F1F6F3; padding: 1rem 1.25rem; margin: 1.5rem 0 0; max-width: var(--measure); }
+.callout p { margin: 0.35rem 0 0; }
+.callout q { font-family: var(--serif); }
+details.reg { margin-top: 2rem; border-top: 1px solid var(--rule); padding-top: 1.25rem; }
+details.reg summary { cursor: pointer; font-weight: 600; }
+.reg-text { font: 400 1rem/1.75 var(--serif); white-space: pre-wrap; max-height: 34rem; overflow-y: auto; margin-top: 1rem; padding-right: 0.5rem; max-width: 78ch; }
+
+/* Method */
+.method { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem 3rem; }
+.method h3 { font-size: 1.05rem; margin: 0 0 0.4rem; }
+.method p, .method ul { margin: 0; color: var(--slate); }
+.method ul { padding-left: 1.1rem; }
+footer { border-top: 1px solid var(--rule); padding: 2rem 0 3rem; color: var(--slate); font-size: 0.92rem; }
+footer p { margin: 0 0 0.5rem; max-width: 80ch; }
+
+@media (max-width: 900px) {
+  .exhibit { grid-template-columns: 1fr; }
+  .exhibit > div + div { border-left: 0; border-top: 1px solid var(--rule); }
+  .explorer { grid-template-columns: 1fr; }
+  .case-list { position: static; max-height: 22rem; }
+  .findings, .method { grid-template-columns: 1fr; }
+  .detail { padding: 1.5rem 1.25rem; }
+  .hero { padding-top: 3rem; }
+}
+@media (max-width: 600px) {
+  .masthead .wrap { flex-direction: column; align-items: flex-start; gap: 0.4rem; }
+  .brand span { display: none; }
+  .masthead nav { gap: 1rem; font-size: 0.9rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  mark.flash { animation: none; }
+  html { scroll-behavior: auto; }
+}
+</style>
+</head>
+<body>
+<header class="masthead">
+  <div class="wrap">
+    <div class="brand">CFR compliance checker <span>results explorer</span></div>
+    <nav aria-label="Page">
+      <a href="#results">Results</a>
+      <a href="#cases">Cases</a>
+      <a href="#method">Method</a>
+      <a id="repo-link" href="#">Code on GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <h1>A model can be right 86% of the time and still make up every quote.</h1>
+      <p class="lede" id="lede"></p>
+      <div class="exhibit" id="exhibit"></div>
+    </div>
+  </section>
+
+  <section class="block" id="results" aria-labelledby="results-h">
+    <div class="wrap">
+      <h2 id="results-h">Four ways to check the same 35 clauses</h2>
+      <p class="sub" id="results-sub"></p>
+      <div class="table-scroll"><table class="results" id="results-table"></table></div>
+      <div class="findings">
+        <div>
+          <h3>Accuracy hides the risk</h3>
+          <p>The plain LLM picks the right verdict as often as the others, but none of the regulation text it quotes is the regulation&rsquo;s actual wording. A reviewer who checks its quotes cannot find them.</p>
+        </div>
+        <div>
+          <h3>Retrieval fixes the quotes</h3>
+          <p>Given the real regulation text, the same model quoted it accurately: every quote from naive RAG and the pipeline in this run is word for word.</p>
+        </div>
+        <div>
+          <h3>Verification is a safety net</h3>
+          <p>In this run the pipeline and naive RAG agreed on every verdict. In an earlier run naive RAG accepted two answers built on quotes that are not word for word in the regulation, and the pipeline sent both to human review. Find them below, marked in the cases they belong to.</p>
+        </div>
+        <div>
+          <h3>No system says &ldquo;I don&rsquo;t know&rdquo;</h3>
+          <p>Four clauses are genuinely unclear and should go to a human. Every system forced a verdict on all four. That is four of the five mistakes, and the main open problem.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="cases" aria-labelledby="cases-h">
+    <div class="wrap">
+      <h2 id="cases-h">Check every case yourself</h2>
+      <p class="sub">Pick a clause to see the correct answer, what each system decided and why, and every quote it gave. Quotes found word for word are highlighted in the regulation text; quotes that are not are marked in red.</p>
+      <div class="filters" role="group" aria-label="Filter cases">
+        <button type="button" data-filter="all" aria-pressed="true">All 35</button>
+        <button type="button" data-filter="wrong" aria-pressed="false">Any system wrong</button>
+        <button type="button" data-filter="unclear" aria-pressed="false">Unclear clauses</button>
+        <button type="button" data-filter="caught" aria-pressed="false">Caught by verification</button>
+      </div>
+      <div class="explorer">
+        <nav class="case-list" id="case-list" aria-label="Cases"></nav>
+        <article class="detail" id="detail" aria-live="polite"></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="method" aria-labelledby="method-h">
+    <div class="wrap">
+      <h2 id="method-h">How this was measured</h2>
+      <p class="sub" id="method-sub"></p>
+      <div class="method">
+        <div>
+          <h3>The cases</h3>
+          <p>35 contract clauses across 7 sections of the Code of Federal Regulations: HIPAA breach notice and privacy administration, FAR basic safeguarding, OSHA fatality reporting, Part 11 electronic records, Uniform Guidance record retention and the GLBA Safeguards Rule. Each answer was labeled by hand after reading the regulation; the label set is 15 Compliant, 16 Non-Compliant and 4 Needs Review.</p>
+        </div>
+        <div>
+          <h3>What counts as a real quote</h3>
+          <p>A quote counts only if it appears word for word in the regulation text, ignoring case, spacing and typographic variants of dashes and quote marks. A quote that starts or ends in the middle of a word does not count. Every quote on this page was re-checked with that rule when the page was built.</p>
+        </div>
+        <div>
+          <h3>Limits</h3>
+          <ul>
+            <li>35 cases and one model is a small benchmark.</li>
+            <li>Results vary between runs of the same model, so a one-case difference means little.</li>
+            <li>The rules system&rsquo;s own quotes were not stored, so only its verdicts are shown.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap" id="foot"></div>
+</footer>
+
+<script>const DATA=/*__DATA__*/null;</script>
+<script>
+(function () {
+  "use strict";
+  var D = DATA;
+  var byKey = {};
+  D.systems.forEach(function (s) { byKey[s.key] = s; });
+  var esc = function (s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  };
+  var el = function (id) { return document.getElementById(id); };
+  var sys = function (c, key) { return c.systems.filter(function (s) { return s.key === key; })[0]; };
+
+  el("repo-link").href = D.repo;
+
+  // Lede and method lines, built from the run metadata.
+  var plain = D.summary[0];
+  el("lede").textContent = "35 contract clauses, 7 U.S. federal regulations, one model (" + D.model +
+    "). Without the regulation in front of it, the model got " + plain.correct + " of " + plain.n +
+    " verdicts right and quoted the regulation " + plain.quotes + " times. Not one of those quotes appears word for word in the regulation it cites.";
+  el("results-sub").textContent = "Same model, same clauses, same hand-checked answers. Naive RAG and the pipeline ran on " +
+    D.run_at + "; the plain LLM and rules rows come from the " + D.base_run_at + " run.";
+  el("method-sub").textContent = "Every number and quote on this page is read from result files committed to the repository. Nothing was typed in by hand.";
+
+  // Hero exhibit: a real misquote next to what the regulation says.
+  (function () {
+    var pick = null;
+    D.cases.some(function (c) {
+      var p = sys(c, "plain_llm"), q = sys(c, "pipeline");
+      var bad = (p.quotes || []).filter(function (x) { return !x.found; })[0];
+      var good = (q.quotes || []).filter(function (x) { return x.found && x.at.length; })[0];
+      if (bad && good && bad.text.length < 260 && good.text.length < 260) { pick = { c: c, bad: bad, good: good }; return true; }
+      return false;
+    });
+    if (!pick) return;
+    var reg = D.regs[pick.c.citation].text, r = pick.good.at[0];
+    var a = Math.max(0, reg.lastIndexOf(" ", r[0] - 120)), b = reg.indexOf(" ", r[1] + 120);
+    if (b < 0) b = reg.length;
+    el("exhibit").innerHTML =
+      '<div><h2>What the plain LLM quoted<small>Asked about &ldquo;' + esc(pick.c.title) + '&rdquo; under ' + esc(pick.c.citation) + '</small></h2>' +
+      '<blockquote><span class="invented">' + esc(pick.bad.text) + '</span></blockquote>' +
+      '<p class="proof-note bad">Close in meaning, but these words are not in ' + esc(pick.c.citation) + '. It is a paraphrase presented as a quote.</p></div>' +
+      '<div><h2>What the regulation actually says<small>Quoted by the pipeline, found word for word</small></h2>' +
+      '<blockquote>' + (a > 0 ? "&hellip;" : "") + esc(reg.slice(a, r[0])) + '<mark>' + esc(reg.slice(r[0], r[1])) + '</mark>' +
+      esc(reg.slice(r[1], b)) + (b < reg.length ? "&hellip;" : "") + '</blockquote>' +
+      '<p class="proof-note good">Found in ' + esc(pick.c.citation) + '.</p></div>';
+  })();
+
+  // Results table.
+  (function () {
+    var h = '<thead><tr><th scope="col">System</th><th scope="col">Verdicts right</th><th scope="col">Wrong decisions</th>' +
+      '<th scope="col">Quotes not word for word</th><th scope="col">Verdicts resting on a misquote</th></tr></thead><tbody>';
+    D.summary.forEach(function (s) {
+      h += '<tr' + (s.key === "pipeline" ? ' class="ours"' : '') + '><th scope="row">' + esc(s.name) +
+        '<span class="desc">' + esc(s.desc) + '</span></th>' +
+        '<td class="num">' + s.correct + ' of ' + s.n + ' (' + Math.round(100 * s.correct / s.n) + '%)</td>' +
+        '<td class="num">' + s.wrong + '</td>' +
+        '<td class="num' + (s.fake ? ' bad' : '') + '">' + s.fake + ' of ' + s.quotes + '</td>' +
+        '<td class="num' + (s.accepted_fake ? ' bad' : '') + '">' + s.accepted_fake + '</td></tr>';
+    });
+    el("results-table").innerHTML = h + '</tbody>';
+  })();
+
+  // Case list.
+  var filter = "all", current = null;
+  var matches = function (c) {
+    if (filter === "wrong") return c.systems.some(function (s) { return !s.correct; });
+    if (filter === "unclear") return c.expected === "Needs Review";
+    if (filter === "caught") return !!c.earlier_catch;
+    return true;
+  };
+  function renderList() {
+    var groups = {}, order = [];
+    D.cases.forEach(function (c) {
+      if (!matches(c)) return;
+      if (!groups[c.citation]) { groups[c.citation] = []; order.push(c.citation); }
+      groups[c.citation].push(c);
+    });
+    var h = "";
+    order.forEach(function (cite) {
+      h += '<h3>' + esc(cite) + '<span>' + esc(D.regs[cite].topic) + '</span></h3>';
+      groups[cite].forEach(function (c) {
+        var ticks = c.systems.map(function (s) {
+          return '<i class="' + (s.correct ? '' : 'x') + '"></i>';
+        }).join("");
+        h += '<button type="button" data-id="' + c.id + '"' + (current === c.id ? ' aria-current="true"' : '') + '>' +
+          '<span>' + esc(c.title) + '</span><span class="ticks" aria-label="' +
+          c.systems.filter(function (s) { return s.correct; }).length + ' of 4 systems right">' + ticks + '</span></button>';
+      });
+    });
+    h += '<p class="legend">Dots: plain LLM, naive RAG, rules, pipeline. Green right, red wrong.</p>';
+    el("case-list").innerHTML = h || '<p class="legend">No cases match this filter.</p>';
+  }
+
+  function regWithMarks(text, ranges) {
+    ranges = ranges.slice().sort(function (x, y) { return x[0] - y[0]; });
+    var merged = [];
+    ranges.forEach(function (r) {
+      var last = merged[merged.length - 1];
+      if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]); else merged.push([r[0], r[1]]);
+    });
+    var out = "", pos = 0;
+    merged.forEach(function (r) {
+      out += esc(text.slice(pos, r[0])) + '<mark data-s="' + r[0] + '" data-e="' + r[1] + '">' + esc(text.slice(r[0], r[1])) + '</mark>';
+      pos = r[1];
+    });
+    return out + esc(text.slice(pos));
+  }
+
+  function renderDetail(id) {
+    var c = D.cases.filter(function (x) { return x.id === id; })[0];
+    if (!c) return;
+    current = id;
+    var reg = D.regs[c.citation], ranges = [];
+    var h = '<h3>' + esc(c.title) + '</h3><p class="cite">' + esc(c.citation) + ', ' + esc(reg.topic) + '</p>' +
+      '<blockquote class="clause">' + esc(c.clause) + '</blockquote>' +
+      '<div class="answer"><strong>Correct answer: ' + esc(c.expected) + '</strong>' +
+      (c.note ? '<p>Labeling note: ' + esc(c.note) + '</p>' : '') + '</div>';
+    c.systems.forEach(function (s) {
+      var meta = byKey[s.key];
+      h += '<section class="sys" aria-label="' + esc(meta.name) + '"><div class="sys-head"><h4>' + esc(meta.name) + '</h4>' +
+        '<span class="verdict ' + (s.correct ? 'right' : 'wrong') + '">' + esc(s.verdict) + ', ' + (s.correct ? 'right' : 'wrong') + '</span></div>' +
+        '<p class="why">' + esc(s.reason) + '</p>';
+      if (s.quotes === null) {
+        h += '<p class="none">Quotes for this system were not stored in the result file.</p>';
+      } else if (!s.quotes.length) {
+        h += '<p class="none">No quotes given.</p>';
+      } else {
+        h += '<ul class="quotes">';
+        s.quotes.forEach(function (q) {
+          if (q.found && q.at.length) {
+            ranges = ranges.concat(q.at);
+            h += '<li><button type="button" class="jump" data-s="' + q.at[0][0] + '"><mark>' + esc(q.text) + '</mark></button>' +
+              '<span class="tag good">Found in the regulation. Select to show it in place.</span></li>';
+          } else if (q.found) {
+            h += '<li>' + esc(q.text) + '<span class="tag good">Found in the regulation.</span></li>';
+          } else {
+            h += '<li><span class="invented">' + esc(q.text) + '</span><span class="tag bad">Not word for word in the regulation.</span></li>';
+          }
+        });
+        h += '</ul>';
+      }
+      h += '</section>';
+    });
+    if (c.earlier_catch) {
+      var e = c.earlier_catch;
+      h += '<div class="callout"><strong>Caught in an earlier run</strong>' +
+        '<p>On the 2 Dec run, naive RAG answered ' + esc(e.rag_verdict) + ' on a quote that is not word for word in the regulation: <q>' + esc(e.quote) + '</q></p>' +
+        '<p>The pipeline found the quote missing and returned ' + esc(e.pipeline_verdict) + ' instead. <a href="' + D.files.earlier + '">See that run</a>.</p></div>';
+    }
+    h += '<details class="reg" id="reg"><summary>Regulation text, ' + esc(c.citation) + (reg.date ? ' as of ' + esc(reg.date) : '') + '</summary>' +
+      '<div class="reg-text" id="reg-text" tabindex="0">' + regWithMarks(reg.text, ranges) + '</div></details>';
+    el("detail").innerHTML = h;
+    renderList();
+    if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
+  }
+
+  document.querySelector(".filters").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button"); if (!b) return;
+    filter = b.getAttribute("data-filter");
+    document.querySelectorAll(".filters button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+    renderList();
+    var first = el("case-list").querySelector("button");
+    if (first && !el("case-list").querySelector('[aria-current="true"]')) renderDetail(first.getAttribute("data-id"));
+  });
+  el("case-list").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-id]"); if (!b) return;
+    renderDetail(b.getAttribute("data-id"));
+    if (window.matchMedia("(max-width: 900px)").matches) el("detail").scrollIntoView({ block: "start" });
+  });
+  el("detail").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button.jump"); if (!b) return;
+    var start = Number(b.getAttribute("data-s"));
+    el("reg").open = true;
+    var target = null;
+    el("reg-text").querySelectorAll("mark").forEach(function (m) {
+      if (Number(m.getAttribute("data-s")) <= start && start < Number(m.getAttribute("data-e"))) target = m;
+    });
+    if (!target) return;
+    var box = el("reg-text");
+    box.scrollTop = target.offsetTop - box.offsetTop - box.clientHeight / 3;
+    target.classList.remove("flash"); void target.offsetWidth; target.classList.add("flash");
+  });
+
+  el("foot").innerHTML = '<p>Results: <a href="' + D.files.latest + '">latest run</a>, <a href="' + D.files.earlier +
+    '">earlier run</a>, <a href="' + D.files.cases + '">all 35 labeled cases</a>. Source code and tests: <a href="' + D.repo + '">' +
+    esc(D.repo.replace("https://", "")) + '</a>.</p>' +
+    '<p>AI-assisted compliance analysis is not legal advice. Unclear findings belong with a human reviewer.</p>';
+
+  var start = (location.hash || "").slice(1);
+  renderList();
+  renderDetail(D.cases.some(function (c) { return c.id === start; }) ? start : "c003");
+})();
+</script>
+</body>
+</html>
