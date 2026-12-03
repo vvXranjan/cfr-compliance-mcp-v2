@@ -59,6 +59,28 @@ def test_ellipsis_joined_excerpts_in_order_are_grounded(words, data):
     assert span_is_grounded(" ".join(a) + " ... " + " ".join(b), source)
 
 
+DASH_VARIANTS = st.sampled_from(list("\u2010\u2011\u2012\u2013\u2014\u2212\uff0d"))
+QUOTE_VARIANTS = st.sampled_from(list("\u2018\u2019\u201c\u201d"))
+
+
+@SETTINGS
+@given(WORDS, DASH_VARIANTS, QUOTE_VARIANTS, st.data())
+def test_typographic_variants_do_not_break_grounding(words, dash, quote, data):
+    """The regulation says "toll-free"; a model that writes "toll\u2011free"
+    (non-breaking hyphen) or curly quotes is still quoting it verbatim."""
+    i = data.draw(st.integers(0, len(words) - 4))
+    excerpt = words[i:i + 4]
+    source_words = list(words)
+    source_words[i + 1] = excerpt[1] + "-" + excerpt[2]
+    straight = "'" if quote in "\u2018\u2019" else '"'
+    source_words[i + 2] = straight + excerpt[2] + straight
+    source = " ".join(source_words)
+    span = " ".join([excerpt[0], excerpt[1] + dash + excerpt[2],
+                     quote + excerpt[2] + quote, excerpt[3]])
+    assert span_is_grounded(span, source)
+    assert span_is_grounded(span.replace(dash, "\u00ad" + dash), source)  # soft hyphen
+
+
 @SETTINGS
 @given(WORDS, st.data())
 def test_span_starting_mid_word_is_not_grounded(words, data):

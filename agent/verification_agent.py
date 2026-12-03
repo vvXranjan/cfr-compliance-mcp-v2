@@ -26,6 +26,7 @@ parameters.
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Any
 
 from pydantic import BaseModel
@@ -53,16 +54,25 @@ class VerificationReport(BaseModel):
     notes: str
 
 
+# Typographic variants that mean the same character. Models often emit
+# them where the regulation uses plain ASCII -- gpt-oss writes the
+# non-breaking hyphen U+2011 in "toll\u2011free" -- and a verbatim quote
+# must not be rejected for that.
+_DASHES = "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58\ufe63\uff0d"
 _QUOTE_MAP = str.maketrans({
-    "\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"',
-    "\u2013": "-", "\u2014": "-", "\u00a0": " ",
+    **{d: "-" for d in _DASHES},
+    **{q: "'" for q in "\u2018\u2019\u201a\u201b\u2032\u00b4`"},
+    **{q: '"' for q in "\u201c\u201d\u201e\u201f\u2033\u00ab\u00bb"},
 })
 _ELLIPSIS = re.compile(r"\.\.\.|\u2026")
 _MIN_SEGMENT_WORDS = 3
 
 
 def _normalize_text(text: str) -> str:
-    """Lowercase, unify quotes/dashes and collapse whitespace."""
+    """NFKC-fold, drop invisible format characters (soft hyphen, zero-width
+    space), unify quote and dash variants, lowercase, collapse whitespace."""
+    text = unicodedata.normalize("NFKC", text)
+    text = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
     return " ".join(text.translate(_QUOTE_MAP).lower().split())
 
 
