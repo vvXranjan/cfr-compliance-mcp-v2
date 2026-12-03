@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - run: uv sync --extra dev --locked
+      - run: uv run ruff check .
+
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: cfr
+          POSTGRES_PASSWORD: cfr
+          POSTGRES_DB: cfr_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U cfr" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      # Throwaway local test database, not a secret.
+      CFR_TEST_DATABASE_URL: postgresql://cfr:cfr@localhost:5432/cfr_test
+      # No real LLM in CI: live tests run against a stubbed reply.
+      CFR_STUB_LLM: "1"
+      LLM_API_KEY: stub-not-a-real-key
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - run: uv sync --extra dev --locked
+      - name: Tests (offline, property-based, fuzzing, PostgreSQL, stubbed live LLM)
+        run: uv run pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t cfr-compliance-mcp:ci .
+      - name: Smoke-test the container
+        run: |
+          docker run -d --name cfr -p 8000:8000 cfr-compliance-mcp:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8000/health && exit 0
+            sleep 2
+          done
+          docker logs cfr
+          exit 1
