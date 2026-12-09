@@ -16,6 +16,11 @@ from .memory import (
 )
 from .models import Clause, ComplianceResult, EvidencePassage, ReviewAudit
 from .security import check_clause_security
+from .supporting_sources import (
+    attach_supporting_sources,
+    build_query,
+    supporting_sources_active,
+)
 from .verification_agent import verify_compliance
 
 logger = logging.getLogger(__name__)
@@ -492,6 +497,21 @@ async def run_compliance_pipeline(clauses: list[Clause]) -> list[ComplianceResul
     ]       
 
     results = await asyncio.gather(*tasks)
+
+    # Optional, advisory, off by default: related statutes and cases shown
+    # beside each verdict. Runs after the verdicts are final and never
+    # changes them; any failure leaves the result exactly as it was.
+    if supporting_sources_active():
+        results = list(
+            await asyncio.gather(
+                *(
+                    attach_supporting_sources(
+                        r, build_query(m.clause.title, m.citation)
+                    )
+                    for m, r in zip(matches, results, strict=True)
+                )
+            )
+        )
 
     compliant = sum(1 for r in results if r.status == "Compliant")
     non_compliant = sum(1 for r in results if r.status == "Non-Compliant")

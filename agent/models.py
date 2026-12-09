@@ -60,6 +60,28 @@ class EvidencePassage(BaseModel):
     model_config = ConfigDict(frozen=True)
 
 
+class SupportingSource(BaseModel):
+    """A statute or court opinion shown NEXT TO a verdict as extra reading.
+
+    Supporting sources are advisory only. They are attached after the
+    verdict is final and can never change ``status``, ``confidence``,
+    ``verification_status`` or ``evidence``. ``text_span`` is only ever
+    set when it was found word for word in the full text of the source
+    (the same check the CFR quotes go through); anything that fails that
+    check is dropped rather than shown.
+    """
+
+    kind: Literal["statute", "case"]
+    citation: str
+    title: str = ""
+    text_span: str  # quote, verified verbatim against the full text of the source
+    url: str = ""
+    source: str = ""  # who served it (e.g. "Vaquill AI")
+    retrieved_at: str = ""  # ISO-8601 UTC timestamp, set by the retrieval layer
+
+    model_config = ConfigDict(frozen=True)
+
+
 class ReviewAudit(BaseModel):
     """Audit record explaining why a finding was -- or was not --
     finalized automatically.
@@ -131,6 +153,15 @@ class ComplianceResult(BaseModel):
     review_audit: ReviewAudit | None = Field(
         default=None,
         description="Audit trail of the decision, populated by the pipeline.",
+    )
+
+    supporting_sources: list[SupportingSource] = Field(
+        default_factory=list,
+        description=(
+            "Optional statutes and cases shown beside the verdict. Empty "
+            "unless supporting sources are switched on. Advisory only: "
+            "never used to decide, change or verify the status."
+        ),
     )
 
     memory_participated: bool = Field(
