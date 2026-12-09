@@ -97,6 +97,29 @@ retrieved regulation text (case, whitespace and quote style are normalized);
 an invented or paraphrased quote fails verification and the clause is routed
 to `NEEDS_REVIEW`.
 
+### Every Verdict Records Which Regulation Text It Used
+
+Regulations get amended. A verdict that was right against the December text
+can look wrong when read against the text after a March amendment. So every
+verdict records the **as-of date** of the CFR text it was judged against:
+
+- If the API is given a title and section (`cfr_title`, `cfr_section`) and no
+  text, it fetches the section from the eCFR versioner **as of `cfr_date`**
+  (default: the latest published date) and records the date it used.
+- If the caller pastes the regulation text, they can say what date it is from
+  (`cfr_date`). Without a date the verdict is returned as **unpinned**
+  (`cfr_pinned: false`); the system never invents a date.
+- Each response carries `cfr_as_of`, `cfr_source` (`ecfr`, `caller_supplied`
+  or `none`) and `cfr_pinned`; each evidence passage carries the date and section.
+
+`GET /regulation-changes` asks the eCFR version history whether a section was
+amended after a given date, and `GET /analyses/{id}/regulation-changes` does
+that for every clause of a saved analysis (one lookup per section and date;
+undated evidence is listed as unpinned). A change means "re-check this
+verdict", not "the verdict is wrong": nothing is re-judged automatically.
+The 35 eval cases are frozen to the text as of 2026-11-25 (`cfr_date` in
+`eval/cases.jsonl`). Suggested in issue #1.
+
 ### Compliance Memory Is Advisory
 
 Verified historical outcomes are stored in an append-only JSONL store and can be
@@ -224,10 +247,12 @@ Never commit a real `.env`; it is git-ignored and excluded from Docker builds.
 |---|---|---|
 | `/health` | GET | Liveness check |
 | `/health/ready` | GET | Readiness (reflects backend usability) |
-| `/evaluate-clause` | POST | Evaluate a single clause |
+| `/evaluate-clause` | POST | Evaluate a single clause (pass `cfr_title` + `cfr_section` to fetch the text from eCFR, `cfr_date` to pin a version) |
 | `/evaluate-bulk` | POST | Evaluate a batch (max 200), optionally persist |
 | `/analyses` | GET | Paginated analysis history |
 | `/analyses/{analysis_id}` | GET | Full immutable report |
+| `/analyses/{analysis_id}/regulation-changes` | GET | Which cited sections were amended after each verdict's as-of date |
+| `/regulation-changes` | GET | Was a section amended after a date? (`cfr_title`, `cfr_section`, `since`) |
 | `/reviews` | GET | Review queue (defaults to actionable) |
 | `/reviews/{analysis_id}/{clause_id}` | GET | Full review view |
 | `/reviews/{analysis_id}/{clause_id}/decide` | POST | Record a review decision |
@@ -256,9 +281,9 @@ uv run ruff check .
 CFR_STUB_LLM=1 LLM_API_KEY=stub CFR_TEST_DATABASE_URL=postgresql://... uv run pytest -q
 ```
 
-Current validation: **460 tests**, all passing. 443 run offline with no
+Current validation: **496 tests**, all passing. 479 run offline with no
 services; 11 need PostgreSQL and 6 need an LLM key, and those skip cleanly
-when it is missing. CI (GitHub Actions) runs all 460 on every push, with a
+when it is missing. CI (GitHub Actions) runs all 496 on every push, with a
 real PostgreSQL 16 service and a stubbed LLM reply, plus lint and a Docker
 build that must answer `/health`. Beyond example-based tests the suite includes:
 
@@ -280,6 +305,10 @@ build that must answer `/health`. Beyond example-based tests the suite includes:
 - **API / pipeline parity** — the REST API and the evaluated pipeline are
   separate code paths; for all 35 eval cases and 7 kinds of LLM answer
   they must reach the same verdict, so the API behaves like the results.
+- **Date pinning and change checks** — every API verdict is pinned to a
+  dated eCFR version or marked unpinned (never an invented date); eCFR
+  outages give `Needs Review`, not a 500; amendments are counted only for
+  the cited section and only after the verdict's date.
 - **LLM-reply fuzzing** — malformed model output (bad JSON, NaN or text
   confidence, odd status spellings, wrong evidence types) yields a valid
   result or a counted error, never a crash or invented certainty.
@@ -396,8 +425,9 @@ OpenAI-compatible LLM, verification, advisory memory
 
 - No system in the eval ever answers `Needs Review` on a genuinely unclear
   clause; all 4 such cases are forced into a verdict
-- The REST API evaluates against regulation text the caller supplies;
-  automatic eCFR retrieval runs in the CLI pipeline only
+- The change check reports amendments; it does not re-run old verdicts
+  against the new text (a person decides whether to re-evaluate)
+- A date the caller gives for pasted text is taken on trust
 - `reviewer_identity` is an unauthenticated placeholder (no auth system yet)
 - PostgreSQL is single-instance (no distributed orchestration)
 - Live LLM tests depend on external provider availability
@@ -407,7 +437,9 @@ OpenAI-compatible LLM, verification, advisory memory
 ## Roadmap
 
 - Calibrate abstention so unclear clauses return `Needs Review`
-- Automatic eCFR retrieval behind the REST API, and a live "try a clause" demo
+- A live "try a clause" demo (the API can now fetch eCFR text itself)
+- Optional second provider for the statute behind a rule and court opinions
+  on it (issue #1), off unless configured
 - Authenticated reviewer identities and role-based access control
 - Production observability and richer audit reporting
 - Background job processing for long-running evaluations
