@@ -14,7 +14,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -52,6 +52,18 @@ class Settings(BaseSettings):
     # failures are always fail-open regardless).
     cfr_memory_enabled: bool = Field(default=False)
     cfr_memory_dir: str = Field(default="")
+
+    # --- Supporting sources (optional, advisory, off by default) ---
+    # When switched on AND a key is set, each verdict also lists a few
+    # related statutes and court opinions from the Vaquill AI API. They are
+    # shown beside the verdict and never change it. Only the clause title
+    # and the matched CFR citation are sent, not the contract text.
+    supporting_sources_enabled: bool = Field(default=False)
+    vaquill_api_key: SecretStr = Field(default=SecretStr(""))
+    vaquill_base_url: str = Field(default="https://api.vaquill.ai")
+    vaquill_request_timeout_seconds: float = Field(default=15.0, gt=0)
+    vaquill_max_statutes: int = Field(default=3, ge=0, le=10)
+    vaquill_max_cases: int = Field(default=2, ge=0, le=10)
 
     # --- Persistence ---
     # Analysis/report persistence backend. "file" (default) persists

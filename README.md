@@ -241,6 +241,22 @@ migration service, and health checks. The app waits for migrations to complete.
 
 Never commit a real `.env`; it is git-ignored and excluded from Docker builds.
 
+## Supporting Sources (optional)
+
+Off by default. When switched on, each verdict can carry a few related US
+statutes and court opinions from the [Vaquill AI](https://www.vaquill.ai) API
+in a `supporting_sources` list, as further reading next to the CFR evidence.
+
+- Needs both `SUPPORTING_SOURCES_ENABLED=true` and `VAQUILL_API_KEY`. With
+  either missing, no request is made and responses are unchanged.
+- Advisory only. Sources are attached after the verdict is final and never
+  change the status, confidence or audit trail.
+- Every quote is checked word for word against the full text of the source
+  with the same `span_is_grounded` check used for CFR quotes. A source whose
+  quote does not match is dropped.
+- Only the clause title and the matched CFR citation are sent, never the
+  contract text. If the API is down or slow the list is simply empty.
+
 ## API Endpoints
 
 | Endpoint | Method | Description |

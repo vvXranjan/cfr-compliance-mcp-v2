@@ -49,7 +49,13 @@ except ImportError:  # pragma: no cover - depends on installed exporter version
 
 import dashboard as dashboard_module
 from agent.deterministic_rules import evaluate_deterministic
-from agent.models import Clause, ComplianceResult, EvidencePassage, ReviewAudit
+from agent.models import (
+    Clause,
+    ComplianceResult,
+    EvidencePassage,
+    ReviewAudit,
+    SupportingSource,
+)
 from agent.persistence import get_persistence_repository
 from agent.persistence.base import (
     AnalysisNotFoundError,
@@ -77,6 +83,11 @@ from agent.security import (
     sanitize_cfr_text,
     sanitize_clause_text,
     validate_cfr_title,
+)
+from agent.supporting_sources import (
+    attach_supporting_sources,
+    build_query,
+    supporting_sources_active,
 )
 from agent.verification_agent import verify_compliance
 from cfr_compliance_mcp.clients.ecfr_client import create_ecfr_client
@@ -437,6 +448,14 @@ class ComplianceResponse(BaseModel):
             "evaluation (exact-match reuse or supplied historical "
             "context). Memory is advisory context only, never a source "
             "of regulatory truth."
+        ),
+    )
+    supporting_sources: list[SupportingSource] = Field(
+        default_factory=list,
+        description=(
+            "Optional statutes and cases shown beside the verdict. Empty "
+            "unless SUPPORTING_SOURCES_ENABLED is on and a key is set. "
+            "Advisory only: they never change the status."
         ),
     )
     review_audit: ReviewAuditOut | None = Field(
@@ -893,6 +912,7 @@ def _response_from_result(
         verification_notes=verification_notes or (audit_out.verifier_notes if audit_out else ""),
         verification_status=result.verification_status,
         memory_participated=result.memory_participated,
+        supporting_sources=list(result.supporting_sources),
         review_audit=audit_out,
         cfr_as_of=(cfr.as_of or None) if cfr else None,
         cfr_source=cfr.source if cfr else "none",
@@ -961,6 +981,20 @@ def _citation_for(clause_input: ClauseInput, cfr_title: int | None) -> str:
     if cfr_title and clause_input.cfr_section:
         return f"{cfr_title} CFR {clause_input.cfr_section}"
     return f"{cfr_title or 0} CFR"
+
+
+async def _with_supporting_sources(
+    result: ComplianceResult,
+    clause: Clause,
+    clause_input: ClauseInput,
+    cfr_title: int | None,
+) -> ComplianceResult:
+    """Attach optional supporting sources; the verdict itself is untouched."""
+    if not supporting_sources_active():
+        return result
+    return await attach_supporting_sources(
+        result, build_query(clause.title, _citation_for(clause_input, cfr_title))
+    )
 
 
 def _evaluate_input(
@@ -1059,6 +1093,8 @@ async def evaluate_single_clause(clause_input: ClauseInput) -> ComplianceRespons
             "Evaluation failed due to an internal error; manual review required.",
         )
 
+    result = await _with_supporting_sources(result, clause, clause_input, cfr_title)
+
     return _response_from_result(
         result,
         verified=result.verification_status == "verified",
@@ -1125,6 +1161,7 @@ async def evaluate_bulk_clauses(
                 deterministic_status="evaluation_error",
             )
 
+        result = await _with_supporting_sources(result, clause, clause_input, cfr_title)
         domain_results.append(result)
         results.append(
             _response_from_result(
