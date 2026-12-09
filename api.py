@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -64,6 +65,12 @@ from agent.persistence.models import (
     ReviewItem,
     ReviewState,
 )
+from agent.regulation_changes import (
+    SectionChange,
+    check_section_changes,
+    parse_iso_date,
+    split_section,
+)
 from agent.reporting import ReportRecord, build_report
 from agent.security import (
     check_clause_security,
@@ -72,7 +79,9 @@ from agent.security import (
     validate_cfr_title,
 )
 from agent.verification_agent import verify_compliance
+from cfr_compliance_mcp.clients.ecfr_client import create_ecfr_client
 from cfr_compliance_mcp.logging_config import configure_logging
+from cfr_compliance_mcp.parsing.xml_parser import parse_regulation_xml
 
 # Honor LOG_LEVEL / LOG_FORMAT from Settings (shared with the MCP server).
 configure_logging()
@@ -319,8 +328,43 @@ class ClauseInput(BaseModel):
     cfr_text: str | None = Field(
         default=None,
         max_length=2_000_000,
-        description="Optional CFR regulation text; required for an evidence-grounded verdict.",
+        description=(
+            "Optional CFR regulation text. If omitted and cfr_title + cfr_section are "
+            "given, the API fetches the section from eCFR."
+        ),
     )
+    cfr_section: str | None = Field(
+        default=None,
+        max_length=40,
+        description="Optional CFR section, e.g. '164.404'. Used to fetch the text from eCFR.",
+    )
+    cfr_date: str | None = Field(
+        default=None,
+        description=(
+            "As-of date (YYYY-MM-DD) of the regulation text. With cfr_text: the date the "
+            "caller's text is from (otherwise the verdict is unpinned). Without cfr_text: "
+            "the eCFR version to fetch (default: latest)."
+        ),
+    )
+
+    @field_validator("cfr_date")
+    @classmethod
+    def _valid_date(cls, v: str | None) -> str | None:
+        if v is None or v == "":
+            return None
+        d = parse_iso_date(v)
+        if d is None:
+            raise ValueError("cfr_date must be a real date in YYYY-MM-DD form")
+        if d > datetime.now(UTC).date():
+            raise ValueError("cfr_date must not be in the future")
+        return v
+
+    @field_validator("cfr_section")
+    @classmethod
+    def _valid_section(cls, v: str | None) -> str | None:
+        if v is None or v == "":
+            return None
+        return split_section(v)[1]
 
     @field_validator("clause_text")
     @classmethod
@@ -398,6 +442,21 @@ class ComplianceResponse(BaseModel):
     review_audit: ReviewAuditOut | None = Field(
         default=None,
         description="Audit trail explaining the decision, incl. why review is required.",
+    )
+    cfr_as_of: str | None = Field(
+        default=None,
+        description=(
+            "As-of date of the CFR text this verdict was judged against. Null when the "
+            "caller supplied text without a date (the verdict is then unpinned)."
+        ),
+    )
+    cfr_source: str = Field(
+        default="none",
+        description="ecfr (fetched by the API) / caller_supplied / none (no regulation text).",
+    )
+    cfr_pinned: bool = Field(
+        default=False,
+        description="True when the verdict records which dated CFR text it used.",
     )
 
 
@@ -555,16 +614,22 @@ def _api_needs_review(
 
 
 def _api_enrich_evidence(
-    evidence: list[EvidencePassage], *, cfr_citation: str, retrieved_at: str
+    evidence: list[EvidencePassage],
+    *,
+    cfr_citation: str,
+    retrieved_at: str,
+    as_of: str = "",
+    retrieval_method: str = "caller_supplied",
+    cfr_section: str | None = None,
 ) -> list[EvidencePassage]:
-    """Attach honest caller-supplied provenance to API-path evidence.
+    """Attach honest provenance to API-path evidence.
 
-    The API receives regulation text from the caller rather than from
-    the retrieval layer, so provenance is labeled ``caller_supplied``.
-    Version/as-of-date metadata is unknown here and stays empty -- the
-    system never fabricates it. Only empty provenance fields are filled
-    (idempotent).
+    ``as_of`` is the date of the regulation text: the eCFR version the API
+    fetched, or the date the caller stated for text they supplied. When the
+    caller gave no date it stays empty -- the system never fabricates it.
+    Only empty provenance fields are filled (idempotent).
     """
+    part = split_section(cfr_section)[0] if cfr_section else None
     enriched: list[EvidencePassage] = []
     for ev in evidence or []:
         enriched.append(
@@ -572,8 +637,10 @@ def _api_enrich_evidence(
                 update={
                     "source": ev.source or "eCFR",
                     "retrieved_at": ev.retrieved_at or retrieved_at,
-                    "retrieval_method": ev.retrieval_method or "caller_supplied",
-                    "date": ev.date,
+                    "retrieval_method": ev.retrieval_method or retrieval_method,
+                    "date": ev.date or as_of,
+                    "section": ev.section or cfr_section,
+                    "part": ev.part or part,
                 }
             )
         )
@@ -587,6 +654,9 @@ def _evaluate_clause(
     cfr_citation: str,
     cfr_title: int | None,
     memory=None,
+    as_of: str = "",
+    retrieval_method: str = "caller_supplied",
+    cfr_section: str | None = None,
 ) -> ComplianceResult:
     """Evaluate one clause through the full pipeline.
 
@@ -638,7 +708,7 @@ def _evaluate_clause(
             citation=cfr_citation,
             title=title,
             effective_version="",
-            date="",
+            date=as_of,
         )
         memory_assisted = bool(lookup is not None and lookup.participated)
         if lookup is not None and lookup.near:
@@ -654,7 +724,8 @@ def _evaluate_clause(
     )
     if det_result.status != "Needs Review":
         evidence = _api_enrich_evidence(
-            det_result.evidence, cfr_citation=cfr_citation, retrieved_at=retrieved_at
+            det_result.evidence, cfr_citation=cfr_citation, retrieved_at=retrieved_at,
+            as_of=as_of, retrieval_method=retrieval_method, cfr_section=cfr_section,
         )
         result = det_result.model_copy(
             update={
@@ -727,7 +798,8 @@ def _evaluate_clause(
         )
 
     evidence = _api_enrich_evidence(
-        llm_result.evidence, cfr_citation=cfr_citation, retrieved_at=retrieved_at
+        llm_result.evidence, cfr_citation=cfr_citation, retrieved_at=retrieved_at,
+        as_of=as_of, retrieval_method=retrieval_method, cfr_section=cfr_section,
     )
     result = llm_result.model_copy(
         update={
@@ -794,6 +866,7 @@ def _response_from_result(
     *,
     verified: bool,
     verification_notes: str,
+    cfr: _CfrText | None = None,
 ) -> ComplianceResponse:
     audit_out: ReviewAuditOut | None = None
     if result.review_audit is not None:
@@ -821,6 +894,89 @@ def _response_from_result(
         verification_status=result.verification_status,
         memory_participated=result.memory_participated,
         review_audit=audit_out,
+        cfr_as_of=(cfr.as_of or None) if cfr else None,
+        cfr_source=cfr.source if cfr else "none",
+        cfr_pinned=bool(cfr and cfr.as_of),
+    )
+
+
+class _CfrText(BaseModel):
+    """The regulation text a clause is judged against, and where it came from."""
+
+    text: str = ""
+    as_of: str = ""
+    source: str = "none"  # ecfr / caller_supplied / none
+    error: str = ""
+
+
+def _ecfr_client_pair():
+    """(HttpClient, EcfrClient); a seam so tests can use a mocked transport."""
+    return create_ecfr_client()
+
+
+async def _fetch_section(cfr_title: int, cfr_section: str, cfr_date: str | None) -> _CfrText:
+    """Fetch one section from eCFR as of ``cfr_date`` (default: latest) and
+    record the date actually used."""
+    part, section = split_section(cfr_section)
+    http, ecfr = _ecfr_client_pair()
+    await http.start()
+    try:
+        as_of = await ecfr.resolve_date(cfr_title, cfr_date)
+        raw = await ecfr.retrieve_section(cfr_title, part, section, date=as_of)
+        parsed = parse_regulation_xml(raw, title=cfr_title, date=as_of, part=part, section=section)
+    finally:
+        await http.aclose()
+    if not parsed.text.strip():
+        return _CfrText(error=f"eCFR returned no text for {cfr_title} CFR {section} as of {as_of}")
+    return _CfrText(text=parsed.text, as_of=as_of, source="ecfr")
+
+
+async def _resolve_cfr_text(clause_input: ClauseInput, cfr_title: int | None) -> _CfrText:
+    """Caller text (dated if the caller says so), else eCFR, else nothing."""
+    if clause_input.cfr_text and clause_input.cfr_text.strip():
+        return _CfrText(
+            text=clause_input.cfr_text,
+            as_of=clause_input.cfr_date or "",
+            source="caller_supplied",
+        )
+    if cfr_title and clause_input.cfr_section:
+        try:
+            return await _fetch_section(cfr_title, clause_input.cfr_section, clause_input.cfr_date)
+        except Exception:
+            logger.exception(
+                "eCFR retrieval failed for %s CFR %s", cfr_title, clause_input.cfr_section
+            )
+            return _CfrText(
+                error=(
+                    f"Could not retrieve {cfr_title} CFR {clause_input.cfr_section} from eCFR, "
+                    "so no evidence-grounded verdict is possible. Human review required."
+                )
+            )
+    return _CfrText()
+
+
+def _citation_for(clause_input: ClauseInput, cfr_title: int | None) -> str:
+    if clause_input.cfr_citation:
+        return clause_input.cfr_citation
+    if cfr_title and clause_input.cfr_section:
+        return f"{cfr_title} CFR {clause_input.cfr_section}"
+    return f"{cfr_title or 0} CFR"
+
+
+def _evaluate_input(
+    clause: Clause, clause_input: ClauseInput, cfr_title: int | None, cfr: _CfrText, memory
+) -> ComplianceResult:
+    if cfr.error:
+        return _api_needs_review(clause, cfr.error)
+    return _evaluate_clause(
+        clause,
+        cfr_text=cfr.text,
+        cfr_citation=_citation_for(clause_input, cfr_title),
+        cfr_title=cfr_title,
+        memory=memory,
+        as_of=cfr.as_of,
+        retrieval_method="ecfr_versioner" if cfr.source == "ecfr" else "caller_supplied",
+        cfr_section=clause_input.cfr_section,
     )
 
 
@@ -893,14 +1049,9 @@ async def evaluate_single_clause(clause_input: ClauseInput) -> ComplianceRespons
 
     memory = get_compliance_memory()
 
+    cfr = await _resolve_cfr_text(clause_input, cfr_title)
     try:
-        result = _evaluate_clause(
-            clause,
-            cfr_text=clause_input.cfr_text or "",
-            cfr_citation=clause_input.cfr_citation or f"{cfr_title or 0} CFR",
-            cfr_title=cfr_title,
-            memory=memory,
-        )
+        result = _evaluate_input(clause, clause_input, cfr_title, cfr, memory)
     except Exception:
         logger.exception("Failed to evaluate clause via API")
         result = _api_needs_review(
@@ -912,6 +1063,7 @@ async def evaluate_single_clause(clause_input: ClauseInput) -> ComplianceRespons
         result,
         verified=result.verification_status == "verified",
         verification_notes="",
+        cfr=cfr,
     )
 
 
@@ -962,14 +1114,9 @@ async def evaluate_bulk_clauses(
             )
             continue
 
+        cfr = await _resolve_cfr_text(clause_input, cfr_title)
         try:
-            result = _evaluate_clause(
-                clause,
-                cfr_text=clause_input.cfr_text or "",
-                cfr_citation=clause_input.cfr_citation or f"{cfr_title or 0} CFR",
-                cfr_title=cfr_title,
-                memory=memory,
-            )
+            result = _evaluate_input(clause, clause_input, cfr_title, cfr, memory)
         except Exception:
             logger.exception("Failed to evaluate clause %r in bulk", clause.title)
             result = _api_needs_review(
@@ -984,6 +1131,7 @@ async def evaluate_bulk_clauses(
                 result,
                 verified=result.verification_status == "verified",
                 verification_notes="",
+                cfr=cfr,
             )
         )
 
@@ -1085,6 +1233,155 @@ async def get_analysis(analysis_id: str) -> ReportRecord:
         return PERSISTENCE_REPO.get_analysis(analysis_id, reports_dir=REPORTS_DIR)
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Analysis not found") from None
+
+
+# ---------------------------------------------------------------------------
+# Regulation changes since a verdict
+# ---------------------------------------------------------------------------
+
+_CITATION_SECTION = re.compile(r"(\d+)\s*C\.?F\.?R\.?\s*(?:§+\s*)?(\d+[A-Za-z]?\.\d+[A-Za-z0-9-]*)")
+
+
+class ClauseChanges(BaseModel):
+    clause_id: str
+    clause_title: str
+    status: str
+    checks: list[SectionChange] = Field(default_factory=list)
+    unpinned: list[str] = Field(
+        default_factory=list,
+        description="Evidence citations with no as-of date: cannot be checked.",
+    )
+    errors: list[str] = Field(default_factory=list)
+
+
+class AnalysisChanges(BaseModel):
+    analysis_id: str
+    checked_at: str
+    changed: int = Field(
+        description="Clauses whose cited sections were amended since the verdict."
+    )
+    unchanged: int
+    unknown: int = Field(
+        description="Clauses that could not be checked (no date, no section, or eCFR error)."
+    )
+    clauses: list[ClauseChanges] = Field(default_factory=list)
+
+
+def _evidence_target(ev: EvidencePassage) -> tuple[int, str] | None:
+    """(title, 'part.section') for a piece of evidence, from its fields or citation."""
+    title = ev.title or 0
+    section = (ev.section or "").strip()
+    if section:
+        section = re.split(r"[\s(]", section.lstrip("§").strip(), maxsplit=1)[0]
+    if not section or not title:
+        m = _CITATION_SECTION.search(ev.citation or "")
+        if m:
+            title = title or int(m.group(1))
+            section = section or m.group(2)
+    if not title or not section:
+        return None
+    try:
+        return title, split_section(section)[1]
+    except ValueError:
+        return None
+
+
+async def _check_changes(ecfr, cfr_title: int, cfr_section: str, since: str) -> SectionChange:
+    return await check_section_changes(
+        ecfr, cfr_title=cfr_title, cfr_section=cfr_section, since=since
+    )
+
+
+@app.get("/regulation-changes", response_model=SectionChange)
+async def regulation_changes(
+    cfr_title: Annotated[int, Query(ge=1, le=50, description="CFR title, e.g. 45")],
+    cfr_section: Annotated[str, Query(max_length=40, description="Section, e.g. 164.404")],
+    since: Annotated[str, Query(description="As-of date the verdict used, YYYY-MM-DD")],
+) -> SectionChange:
+    """Has this CFR section been amended since ``since``? Uses the eCFR
+    version history. A change means "re-check the verdict", not that it is wrong."""
+    try:
+        split_section(cfr_section)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+    if parse_iso_date(since) is None:
+        raise HTTPException(status_code=400, detail="since must be a real date, YYYY-MM-DD")
+    http, ecfr = _ecfr_client_pair()
+    await http.start()
+    try:
+        return await _check_changes(ecfr, cfr_title, cfr_section, since)
+    except Exception:
+        logger.exception("Version history lookup failed for %s CFR %s", cfr_title, cfr_section)
+        raise HTTPException(status_code=502, detail="eCFR version history unavailable") from None
+    finally:
+        await http.aclose()
+
+
+@app.get("/analyses/{analysis_id}/regulation-changes", response_model=AnalysisChanges)
+async def analysis_regulation_changes(analysis_id: str) -> AnalysisChanges:
+    """For every clause in a saved analysis: were the sections its evidence
+    cites amended after the date the verdict used? Evidence without an
+    as-of date is listed as unpinned (it cannot be checked)."""
+    try:
+        report = PERSISTENCE_REPO.get_analysis(analysis_id, reports_dir=REPORTS_DIR)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Analysis not found") from None
+
+    cache: dict[tuple[int, str, str], SectionChange | str] = {}
+    out: list[ClauseChanges] = []
+    http, ecfr = _ecfr_client_pair()
+    await http.start()
+    try:
+        for clause in report.clauses:
+            row = ClauseChanges(
+                clause_id=clause.clause_id, clause_title=clause.clause_title, status=clause.status
+            )
+            seen: set[tuple[int, str, str]] = set()
+            for ev in clause.evidence:
+                target = _evidence_target(ev)
+                since = ev.date if parse_iso_date(ev.date) else ""
+                if target is None or not since:
+                    if ev.citation not in row.unpinned:
+                        row.unpinned.append(ev.citation or "(no citation)")
+                    continue
+                key = (target[0], target[1], since)
+                if key in seen:
+                    continue
+                seen.add(key)
+                if key not in cache:
+                    try:
+                        cache[key] = await _check_changes(ecfr, target[0], target[1], since)
+                    except Exception:
+                        logger.exception("Version history lookup failed for %s", key)
+                        cache[key] = (
+                            f"{target[0]} CFR {target[1]}: eCFR version history unavailable"
+                        )
+                found = cache[key]
+                if isinstance(found, str):
+                    row.errors.append(found)
+                else:
+                    row.checks.append(found)
+            out.append(row)
+    finally:
+        await http.aclose()
+
+    def bucket(c: ClauseChanges) -> str:
+        if any(ch.changed for ch in c.checks):
+            return "changed"
+        clean = c.checks and not c.unpinned and not c.errors
+        if clean and all(ch.status == "unchanged" for ch in c.checks):
+            return "unchanged"
+        return "unknown"
+
+    buckets = [bucket(c) for c in out]
+    return AnalysisChanges(
+        analysis_id=analysis_id,
+        checked_at=datetime.now(UTC).isoformat(),
+        changed=buckets.count("changed"),
+        unchanged=buckets.count("unchanged"),
+        unknown=buckets.count("unknown"),
+        clauses=out,
+    )
 
 
 # ---------------------------------------------------------------------------
